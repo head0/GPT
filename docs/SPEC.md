@@ -15,7 +15,7 @@
 ### Fait en première version (20 décembre 2026), à éprouver sur iPad et iPhone
 
 - **Éditeur de tracés** (mode Dessiner) : main levée au stylet, gomme, annuler, export `traces.json`.
-- **Vue dessin** sur la carte pour les parcours dont les greens sont connus, avec bascule Photo.
+- **Vue dessin** sur la carte pour les parcours dont les greens sont connus, avec bascule Photo et curseur de transparence (photo visible à travers le dessin). Contours OpenStreetMap masquables à la gomme.
 - **Carnet** : un dessin par trou, zoom sur le green, impression ou PDF une page par trou.
 - **Vol et total** par club.
 

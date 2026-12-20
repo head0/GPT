@@ -90,11 +90,15 @@ const KCOL={fairway:"#9be36f",tree:"#1f5a2c",water:"#58b0ff",bunker:"#ffe9a3",gr
 const KLAB={move:"Déplacer",green:"Green",fairway:"Fairway",bunker:"Bunker",water:"Eau",tee:"Départ",tree:"Arbres",hole:"Ligne du trou",erase:"Gomme"};
 const bbOf=c=>{let a=90,b=180,e=-90,g=-180;for(const p of c){a=Math.min(a,p[0]);b=Math.min(b,p[1]);e=Math.max(e,p[0]);g=Math.max(g,p[1])}return[a,b,e,g]};
 let osmRaw=null,TRACES=null,draw=null,undo=[];
+/* Un contour OpenStreetMap n'a pas d'identifiant chez nous : on le reconnaît à son type, son premier point et son nombre de points.
+   Si le contour est corrigé dans OpenStreetMap, la clé change et il réapparaît, ce qui est le comportement voulu. */
+const okey=(k,c)=>k+":"+c[0][0].toFixed(6)+","+c[0][1].toFixed(6)+":"+c.length;
 function rebuildFeat(){
-  const f={holes:{},pins:(osmRaw&&osmRaw.pins)||[]};for(const k of KINDS)f[k]=[];
-  if(osmRaw){for(const k of KINDS)for(const c of osmRaw[k]||[])f[k].push({c,bb:bbOf(c),src:"osm"});for(const h in osmRaw.holes||{})f.holes[h]={...osmRaw.holes[h]}}
+  const f={holes:{},hidden:[],pins:(osmRaw&&osmRaw.pins)||[]};for(const k of KINDS)f[k]=[];
+  const hid=new Set((draw&&draw.hide)||[]);
+  if(osmRaw){for(const k of KINDS)for(const c of osmRaw[k]||[]){const key=okey(k,c);if(hid.has(key))f.hidden.push({k,c,key});else f[k].push({c,bb:bbOf(c),src:"osm",key})}for(const h in osmRaw.holes||{})f.holes[h]={...osmRaw.holes[h]}}
   if(draw){for(const k of KINDS)for(const t of draw[k]||[])f[k].push({c:t.c,bb:bbOf(t.c),src:"me",id:t.id});for(const h in draw.holes||{})f.holes[h]={...(f.holes[h]||{}),pts:draw.holes[h].pts,src:"me"}}
-  feat=f;if(shownBase==="draw")applyBase(true);
+  feat=f;baseBuilt=false;if(map.hasLayer(baseGrp))applyBase();
 }
 const drawAll=()=>ls.get("gp2-draw")||{};
 function initDraw(){
@@ -103,7 +107,7 @@ function initDraw(){
   if(r&&(!dev||(!dev.dirty&&(r.updated||0)>(dev.base||0)))){draw={...clone(r),base:r.updated||0,dirty:false};all[C.key]=draw;ls.set("gp2-draw",all)}
   else draw=dev||{updated:0,base:0,dirty:false};
   if(r&&draw.dirty&&(r.updated||0)>=(draw.updated||0)){draw.dirty=false;draw.base=r.updated}
-  for(const k of KINDS)draw[k]=draw[k]||[];draw.holes=draw.holes||{};undo=[];
+  for(const k of KINDS)draw[k]=draw[k]||[];draw.holes=draw.holes||{};draw.hide=draw.hide||[];undo=[];
 }
 function saveDraw(){const was=isDrawn(C);draw.updated=Date.now();draw.dirty=true;const all=drawAll();all[C.key]=draw;ls.set("gp2-draw",all);rebuildFeat();if(isDrawn(C)!==was)fillCourses();render()}
 const TR=fetch("traces.json").then(r=>r.ok?r.json():null).catch(()=>null);
@@ -140,32 +144,41 @@ const baseCv=L.canvas({pane:"base"}),baseGrp=L.layerGroup();
 let tiles=null,line=null,osmLine=null,grp=L.layerGroup().addTo(map),arcGrp=L.layerGroup().addTo(map);
 /* Un parcours est « dessiné » quand presque tous ses greens ont un contour (OpenStreetMap ou tracés) : on peut alors l'afficher en carte plutôt qu'en photo. */
 const nHoles=c=>c.groups.reduce((a,g)=>a+g.ids.length,0);
-const nGreens=c=>((c.osm&&c.osm.green)||0)+((drawAll()[c.key]||(TRACES&&TRACES.courses&&TRACES.courses[c.key])||{}).green||[]).length;
+const nGreens=c=>{const d=drawAll()[c.key]||(TRACES&&TRACES.courses&&TRACES.courses[c.key])||{};return((c.osm&&c.osm.green)||0)-(d.hide||[]).filter(k=>k.startsWith("green:")).length+(d.green||[]).length};
 const isDrawn=c=>nGreens(c)>=.8*nHoles(c);
-const baseOf=()=>st.mode==="draw"||!C?"photo":(st.bases&&st.bases[C.key])||(isDrawn(C)?"draw":"photo");
+/* Part de photo dans le fond de carte : 0 = dessin seul, 1 = photo seule, entre les deux la photo se voit à travers le dessin.
+   Un réglage par parcours, plus un réglage à part pour le mode Dessiner (on y veut la photo bien visible pour décalquer).
+   st.bases est l'ancien réglage tout ou rien, relu pour ne pas perdre le choix déjà fait. */
+const mixOf=()=>{if(!C)return 1;if(st.mode==="draw")return st.dmix==null?1:st.dmix;const m=st.mix&&st.mix[C.key];if(m!=null)return m;const b=st.bases&&st.bases[C.key];return b?(b==="photo"?1:0):isDrawn(C)?0:1};
+const setMix=v=>{if(st.mode==="draw")st.dmix=v;else{st.mix=st.mix||{};st.mix[C.key]=v}};
 const BSTY={tree:{fillColor:"#7fa56a",fillOpacity:.85,stroke:false},fairway:{fillColor:"#b7d98f",fillOpacity:1,stroke:false},water:{fillColor:"#a9d3ee",fillOpacity:1,color:"#5c9cc8",weight:1},
   bunker:{fillColor:"#f5e9c4",fillOpacity:1,color:"#b9a468",weight:1},green:{fillColor:"#8fd08a",fillOpacity:1,color:"#3f8f4a",weight:1.2},tee:{fillColor:"#6fa862",fillOpacity:1,color:"#3f7a3a",weight:1}};
-let shownBase=null;
+let inkBase=false,baseBuilt=false;
 function applyBase(force){
-  const b=baseOf();
-  if(b!==shownBase||force){
-    shownBase=b;baseGrp.clearLayers();
-    if(b==="draw"){
-      if(tiles&&map.hasLayer(tiles))tiles.remove();
+  const m=mixOf();if(force)baseBuilt=false;
+  if(m<1){
+    if(!baseBuilt){
+      baseGrp.clearLayers();baseBuilt=true;
       L.rectangle([[C.bounds.s,C.bounds.w],[C.bounds.n,C.bounds.e]],{renderer:baseCv,stroke:false,fillColor:"#dfe9c8",fillOpacity:1,interactive:false}).addTo(baseGrp);
       if(feat)for(const k of KINDS)for(const f of feat[k])L.polygon(f.c,{renderer:baseCv,interactive:false,smoothFactor:.5,...BSTY[k]}).addTo(baseGrp);
-      baseGrp.addTo(map);
-    }else{baseGrp.remove();if(tiles&&!map.hasLayer(tiles))tiles.addTo(map)}
-    reliefLayer.redraw();
-  }
-  $("lBase").setAttribute("aria-pressed",b==="photo");$("lBase").disabled=st.mode==="draw";
+    }
+    if(!map.hasLayer(baseGrp))baseGrp.addTo(map);
+  }else if(map.hasLayer(baseGrp))baseGrp.remove();
+  // la photo n'est chargée que si on la voit : en dessin seul, aucune tuile n'est demandée
+  if(tiles){if(m>0){if(!map.hasLayer(tiles))tiles.addTo(map)}else if(map.hasLayer(tiles))tiles.remove()}
+  map.getPane("base").style.opacity=1-m;
+  // courbes et flèches passent en encre sombre dès que le dessin domine, en clair sur la photo
+  const ink=m<.5;if(ink!==inkBase||force){inkBase=ink;reliefLayer.redraw();slopeLayer.redraw()}
+  const pc=Math.round(m*100);
+  $("lBase").setAttribute("aria-pressed",m>0);$("lBase").textContent=m>0&&m<1?`Photo ${pc} %`:"Photo";
+  $("lMix").value=pc;$("lMix").setAttribute("aria-valuetext",pc+" % de photo");
 }
 /* Pentes : flèches fines dans le sens de la descente. Rien sous 2 %, puis de plus en plus longues et nettes ; ambre au-delà de 10 %.
    Volontairement discret : une seule couleur, pas de contour, pour ne pas masquer le terrain. */
 const Slope=L.GridLayer.extend({createTile(co){
   const cv=document.createElement("canvas"),sz=this.getTileSize();cv.width=sz.x;cv.height=sz.y;
   if(!dem)return cv;
-  const g=cv.getContext("2d"),nw=co.scaleBy(sz),step=44,ink=shownBase==="draw";
+  const g=cv.getContext("2d"),nw=co.scaleBy(sz),step=44,ink=inkBase;
   const mpp=40075016.686*Math.cos(map.getCenter().lat*RAD)/Math.pow(2,co.z+8),h=Math.max(dem.step||2,mpp*step*.4);
   g.lineCap="round";g.lineJoin="round";g.lineWidth=1.6;if(!ink){g.shadowColor="rgba(0,0,0,.5)";g.shadowBlur=2}
   for(let y=step/2;y<sz.y;y+=step)for(let x=step/2;x<sz.x;x+=step){
@@ -186,7 +199,7 @@ const Relief=L.GridLayer.extend({createTile(co){
   const c=8,n=sz/c+1,m=n+2,nw=co.scaleBy(L.point(sz,sz)),lat=new Float64Array(m),lon=new Float64Array(m);
   for(let i=0;i<m;i++){const q=map.unproject(nw.add([(i-1)*c,(i-1)*c]),co.z);lat[i]=q.lat;lon[i]=q.lng}
   const z=new Float32Array(m*m);for(let y=0;y<m;y++)for(let x=0;x<m;x++){const e=elev(lat[y],lon[x]);z[y*m+x]=e==null?NaN:e}
-  const g=cv.getContext("2d"),ink=shownBase==="draw",cell=40075016.686*Math.cos(lat[m>>1]*RAD)/Math.pow(2,co.z+8)*c,iv=co.z>=18?1:co.z>=17?2:5;
+  const g=cv.getContext("2d"),ink=inkBase,cell=40075016.686*Math.cos(lat[m>>1]*RAD)/Math.pow(2,co.z+8)*c,iv=co.z>=18?1:co.z>=17?2:5;
   // ombrage : calculé sur la grille puis étiré en douceur, lumière du nord-ouest, relief exagéré ×3
   const tmp=document.createElement("canvas");tmp.width=tmp.height=n;const im=new ImageData(n,n),d=im.data;
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
@@ -215,7 +228,7 @@ async function showCourse(){
   C=COURSES.find(c=>c.key===st.course)||COURSES[0];st.course=C.key;
   const ids=C.groups.flatMap(g=>g.ids);if(!ids.includes(st.hole))st.hole=ids[0];
   const b=[[C.bounds.s,C.bounds.w],[C.bounds.n,C.bounds.e]];
-  if(tiles)tiles.remove();shownBase=null;
+  if(tiles)tiles.remove();baseBuilt=false;
   const tsz=C.tiles.size||1024;
   tiles=L.tileLayer(`c/${C.key}/t/{z}/{x}/{y}.jpg`,{tileSize:tsz,zoomOffset:-Math.log2(tsz/256),minNativeZoom:C.tiles.min,maxNativeZoom:C.tiles.max,maxZoom:21,bounds:b,
     errorTileUrl:"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==",
@@ -252,9 +265,13 @@ function drawMap(S){
   const o=osmHole();if(o&&!n)osmLine=L.polyline(o.pts,{color:"#fff",weight:2,opacity:.7,dashArray:"2 6",interactive:false}).addTo(map);
   if(st.mode==="draw"&&feat){
     for(const k of KINDS)for(const f of feat[k]){
-      const mine=f.src==="me",pg=L.polygon(f.c,{color:KCOL[k],weight:mine?2.5:1.5,dashArray:mine?null:"4 4",fillColor:KCOL[k],fillOpacity:mine?.3:.12,interactive:mine}).addTo(grp);
+      const mine=f.src==="me",pg=L.polygon(f.c,{color:KCOL[k],weight:mine?2.5:1.5,dashArray:mine?null:"4 4",fillColor:KCOL[k],fillOpacity:mine?.3:.12,interactive:true}).addTo(grp);
       if(mine)pg.on("click",ev=>{L.DomEvent.stop(ev);if(st.tool==="erase"){const a=draw[k],x=a.findIndex(t=>t.id===f.id);if(x>=0){undo.push({op:"del",k,t:a[x]});a.splice(x,1);saveDraw()}}});
+      else pg.on("click",ev=>{L.DomEvent.stop(ev);if(st.tool==="erase"&&draw){draw.hide.push(f.key);undo.push({op:"hide",key:f.key});saveDraw()}});
     }
+    // contours OpenStreetMap masqués : gardés en gris pour pouvoir les remettre d'un coup de gomme
+    for(const h of feat.hidden)L.polygon(h.c,{color:"#d0d0d0",weight:1.5,dashArray:"2 6",fillColor:"#fff",fillOpacity:.05,interactive:true}).addTo(grp)
+      .on("click",ev=>{L.DomEvent.stop(ev);if(st.tool==="erase"&&draw){draw.hide=draw.hide.filter(x=>x!==h.key);undo.push({op:"show",key:h.key});saveDraw()}});
     const hl=draw&&draw.holes[st.hole];
     if(hl){const pl=L.polyline(hl.pts,{color:KCOL.hole,weight:4,opacity:.9}).addTo(grp);pl.on("click",ev=>{L.DomEvent.stop(ev);if(st.tool==="erase"){undo.push({op:"hole",h:st.hole,prev:hl});delete draw.holes[st.hole];saveDraw()}})}
   }
@@ -344,7 +361,7 @@ function render(){
   $("hPar").textContent=o&&o.par?"Par "+o.par:"";
   $("osm").hidden=!o;
   $("hint").hidden=st.mode==="draw"?false:n>=2&&st.mode!=="rep";
-  $("hint").textContent=st.mode==="draw"?(st.tool==="erase"?"Touche un de tes tracés pour l'effacer.":st.tool==="move"?"Déplace et zoome la carte, puis reprends un outil.":st.tool==="hole"?"Trace la ligne de jeu du trou, du départ jusqu'au green.":`Fais le tour ${({green:"du green",fairway:"du fairway",bunker:"du bunker",water:"de l'eau",tee:"du départ",tree:"du massif d'arbres"})[st.tool]} d'un seul trait${penSeen?" au stylet. Les doigts bougent la carte.":"."}`):st.mode==="rep"?"Touche un obstacle ou un point de repère : tu auras sa distance depuis le départ et jusqu'au green.":st.dir==="rev"?(n?"Touche l'endroit d'où tu veux jouer ce coup. Active « Arcs clubs » pour voir d'où chaque club atteint la cible.":"Touche le green, puis remonte vers le départ."):(n?"Touche ta zone de chute, puis le green. Les points se déplacent au doigt.":"Touche la carte pour poser le départ, puis tes zones de chute, puis le green.");
+  $("hint").textContent=st.mode==="draw"?(st.tool==="erase"?"Touche un tracé pour l'effacer. Un contour OpenStreetMap (pointillés) est masqué : retouche-le pour le remettre.":st.tool==="move"?"Déplace et zoome la carte, puis reprends un outil.":st.tool==="hole"?"Trace la ligne de jeu du trou, du départ jusqu'au green.":`Fais le tour ${({green:"du green",fairway:"du fairway",bunker:"du bunker",water:"de l'eau",tee:"du départ",tree:"du massif d'arbres"})[st.tool]} d'un seul trait${penSeen?" au stylet. Les doigts bougent la carte.":"."}`):st.mode==="rep"?"Touche un obstacle ou un point de repère : tu auras sa distance depuis le départ et jusqu'au green.":st.dir==="rev"?(n?"Touche l'endroit d'où tu veux jouer ce coup. Active « Arcs clubs » pour voir d'où chaque club atteint la cible.":"Touche le green, puis remonte vers le départ."):(n?"Touche ta zone de chute, puis le green. Les points se déplacent au doigt.":"Touche la carte pour poser le départ, puis tes zones de chute, puis le green.");
   const w=$("shots").clientWidth||340;let html="",tot=0,totPl=0;
   for(const s of S){
     tot+=s.d;totPl+=s.pl??s.d;
@@ -377,13 +394,13 @@ function render(){
   $("drawbar").hidden=st.mode!=="draw";
   if(st.mode==="draw"){
     document.querySelectorAll("#tools button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===st.tool));
-    const nb=draw?KINDS.reduce((a,k)=>a+draw[k].length,0)+Object.keys(draw.holes).length:0;
+    const nb=draw?KINDS.reduce((a,k)=>a+draw[k].length,0)+Object.keys(draw.holes).length+draw.hide.length:0;
     $("dInfo").textContent=!draw?"":nb?`${nb} tracé${nb>1?"s":""} sur ${C.name}${draw.dirty?", pas encore exporté"+(nb>1?"s":""):""}`:"Aucun tracé sur ce parcours.";
   }
   syncDrag();
   $("lSlope").setAttribute("aria-pressed",st.slope);$("lRelief").setAttribute("aria-pressed",!!st.relief);
   applyBase();
-  {const on=st.relief||shownBase==="draw";if(on&&!map.hasLayer(reliefLayer))reliefLayer.addTo(map);if(!on&&map.hasLayer(reliefLayer))reliefLayer.remove();$("lRelief").setAttribute("aria-pressed",on);$("lRelief").disabled=shownBase==="draw"}$("lArcs").setAttribute("aria-pressed",st.arcs);$("lDisp").setAttribute("aria-pressed",st.disp);
+  {const on=st.relief||inkBase;if(on&&!map.hasLayer(reliefLayer))reliefLayer.addTo(map);if(!on&&map.hasLayer(reliefLayer))reliefLayer.remove();$("lRelief").setAttribute("aria-pressed",on);$("lRelief").disabled=inkBase}$("lArcs").setAttribute("aria-pressed",st.arcs);$("lDisp").setAttribute("aria-pressed",st.disp);
   $("legend").hidden=!st.slope;
   if(st.slope&&!map.hasLayer(slopeLayer))slopeLayer.addTo(map);if(!st.slope&&map.hasLayer(slopeLayer))slopeLayer.remove();
   if(st.tab==="carnet")renderBook();
@@ -547,7 +564,10 @@ $("course").onchange=e=>{st.course=e.target.value;st.hole=null;showCourse()};
 document.querySelector(".mode").onclick=e=>{const b=e.target.closest("button");if(b){st.mode=b.dataset.m;if(st.mode==="fwd"||st.mode==="rev")st.dir=st.mode;savePref();render()}};
 $("lSlope").onclick=()=>{st.slope=!st.slope;savePref();render()};
 $("lRelief").onclick=()=>{st.relief=!st.relief;savePref();render()};
-$("lBase").onclick=()=>{st.bases=st.bases||{};st.bases[C.key]=baseOf()==="photo"?"draw":"photo";savePref();render()};
+$("lBase").onclick=()=>{setMix(mixOf()>0?0:1);savePref();render()};
+// pendant le glissement on ne touche qu'à l'opacité (fluide) ; le reste de l'écran se met à jour au relâchement
+$("lMix").oninput=e=>{setMix(e.target.value/100);applyBase()};
+$("lMix").onchange=()=>{savePref();render()};
 $("lArcs").onclick=()=>{st.arcs=!st.arcs;savePref();render()};
 $("lDisp").onclick=()=>{st.disp=!st.disp;savePref();render()};
 $("shots").onchange=e=>{const s=e.target.dataset.seg;if(s!=null){plan.pts[+s].c=e.target.value||null;persist()}};
@@ -643,11 +663,13 @@ $("dUndo").onclick=()=>{
   if(u.op==="add"){const a=draw[u.k],x=a.findIndex(t=>t.id===u.id);if(x>=0)a.splice(x,1)}
   else if(u.op==="del")draw[u.k].push(u.t);
   else if(u.op==="hole"){if(u.prev)draw.holes[u.h]=u.prev;else delete draw.holes[u.h]}
+  else if(u.op==="hide")draw.hide=draw.hide.filter(x=>x!==u.key);
+  else if(u.op==="show")draw.hide.push(u.key);
   saveDraw();
 };
 $("dExp").onclick=()=>{   // traces.json = tous les parcours, à déposer dans site/ du dépôt
   const all=drawAll(),courses={...((TRACES&&TRACES.courses)||{})};
-  for(const k in all){const d=all[k],o={updated:d.updated||0,holes:d.holes||{}};for(const kd of KINDS)o[kd]=d[kd]||[];if(KINDS.some(kd=>o[kd].length)||Object.keys(o.holes).length||courses[k])courses[k]=o}
+  for(const k in all){const d=all[k],o={updated:d.updated||0,holes:d.holes||{},hide:d.hide||[]};for(const kd of KINDS)o[kd]=d[kd]||[];if(KINDS.some(kd=>o[kd].length)||Object.keys(o.holes).length||o.hide.length||courses[k])courses[k]=o}
   const blob=new Blob([JSON.stringify({app:"plan-de-parcours-traces",version:1,exported:new Date().toISOString(),courses})],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="traces.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   $("dInfo").textContent="traces.json téléchargé : dépose-le dans le dossier site/ du dépôt pour le partager.";

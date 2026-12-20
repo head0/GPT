@@ -28,10 +28,10 @@ Projet personnel de Hugo : un carnet de parcours de golf (« yardage book ») en
 
 ## Tracés faits à la main
 
-- `site/traces.json` : `{courses: {<clé>: {updated, green: [{id, c}], fairway, bunker, water, tee, tree, holes: {<trou>: {pts}}}}}`. C'est la copie partagée, déposée à la main dans le dépôt par Hugo (lui seul dessine).
+- `site/traces.json` : `{courses: {<clé>: {updated, green: [{id, c}], fairway, bunker, water, tee, tree, holes: {<trou>: {pts}}, hide: [<clé de contour OSM masqué>]}}}`. C'est la copie partagée, déposée à la main dans le dépôt par Hugo (lui seul dessine).
 - `localStorage` clé `gp2-draw` : la copie de travail de l'appareil, même forme plus `base` et `dirty`. `initDraw` ne remplace la copie de l'appareil par celle du dépôt que si elle est plus récente et qu'il n'y a rien de non exporté.
 - `rebuildFeat` fusionne OpenStreetMap et tracés dans `feat` ; tout le reste (obstacles sur la ligne, dispersion, carnet, vue dessin) lit `feat` sans distinguer la source.
-- Les tracés OpenStreetMap ne s'effacent pas dans l'app : pour corriger un contour faux, le corriger dans OpenStreetMap puis relancer `tools/add_course.py`.
+- Un contour OpenStreetMap faux se **masque** dans l'app (Gomme en mode Dessiner) : sa clé (`okey` = type, premier point, nombre de points) va dans `hide` des tracés, et `rebuildFeat` le range dans `feat.hidden`. Le fichier `osm.json` n'est jamais modifié. La correction durable reste de corriger OpenStreetMap puis de relancer `tools/add_course.py` (la clé change, le contour revient).
 
 ## Modèle de calcul (dans `app.js`)
 
@@ -44,7 +44,8 @@ Projet personnel de Hugo : un carnet de parcours de golf (« yardage book ») en
 
 ## Carte et carnet
 
-- Panneaux Leaflet : `base` (vue dessin, rendu canvas) sous `relief` (courbes, ombrage, flèches) sous les tracés et marqueurs. La vue dessin retire les tuiles photo.
+- Panneaux Leaflet : `base` (vue dessin, rendu canvas) sous `relief` (courbes, ombrage, flèches) sous les tracés et marqueurs.
+- Fond de carte = mélange photo / dessin (`mixOf`, `applyBase`) : 0 = dessin seul (aucune tuile photo chargée), 1 = photo seule, entre les deux le panneau `base` devient translucide au-dessus de la photo. Un réglage par parcours (`st.mix`), un autre pour le mode Dessiner (`st.dmix`). Relief et pentes passent en encre sombre quand le dessin domine (`inkBase`).
 - Relief et pentes sont volontairement discrets (Hugo a trouvé la première version « très violente pour les yeux ») : courbes vectorielles fines, ombrage léger, flèches d'une seule couleur. Ne pas remettre d'aplats sombres ni de contours épais.
 - Carnet (`holeSvg`, `greenSvg`, `sceneSvg`) : SVG généré dans un repère tourné, green en haut (`frameOf`). Courbes par « marching squares » (`contours`), formes lissées (`smooth`). L'impression passe par `window.print()` et la feuille `@media print` de `index.html` : une page A4 par trou.
 - Mode Dessiner : événements `pointer*` en phase de capture sur le conteneur de la carte. Un stylet vu une fois (`penSeen`) réserve le dessin au stylet et laisse les doigts à la carte.
