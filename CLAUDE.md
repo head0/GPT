@@ -28,7 +28,7 @@ Projet personnel de Hugo : un carnet de parcours de golf (« yardage book ») en
 
 ## Tracés faits à la main
 
-- `site/traces.json` : `{courses: {<clé>: {updated, green: [{id, c}], fairway, bunker, water, tee, tree, holes: {<trou>: {pts}}, hide: [<clé de contour OSM masqué>]}}}`. C'est la copie partagée, déposée à la main dans le dépôt par Hugo (lui seul dessine).
+- `site/traces.json` : `{courses: {<clé>: {updated, green: [{id, c}], fairway, bunker, water, tee, tree, holes: {<trou>: {pts}}, tees: {<trou>: {y: [lat, lon], w: [lat, lon]}}, hide: [<clé de contour OSM masqué>]}}}`. C'est la copie partagée, déposée à la main dans le dépôt par Hugo (lui seul dessine).
 - `localStorage` clé `gp2-draw` : la copie de travail de l'appareil, même forme plus `base` et `dirty`. `initDraw` ne remplace la copie de l'appareil par celle du dépôt que si elle est plus récente et qu'il n'y a rien de non exporté.
 - `rebuildFeat` fusionne OpenStreetMap et tracés dans `feat` ; tout le reste (obstacles sur la ligne, dispersion, carnet, vue dessin) lit `feat` sans distinguer la source.
 - Un contour OpenStreetMap faux se **masque** dans l'app (Gomme en mode Dessiner) : sa clé (`okey` = type, premier point, nombre de points) va dans `hide` des tracés, et `rebuildFeat` le range dans `feat.hidden`. Le fichier `osm.json` n'est jamais modifié. La correction durable reste de corriger OpenStreetMap puis de relancer `tools/add_course.py` (la clé change, le contour revient).
@@ -49,6 +49,7 @@ Projet personnel de Hugo : un carnet de parcours de golf (« yardage book ») en
 - Relief et pentes sont volontairement discrets (Hugo a trouvé la première version « très violente pour les yeux ») : courbes vectorielles fines, ombrage léger, flèches d'une seule couleur. Ne pas remettre d'aplats sombres ni de contours épais.
 - Carnet (`holeSvg`, `greenSvg`, `sceneSvg`) : SVG généré dans un repère tourné, green en haut (`frameOf`). Courbes par « marching squares » (`contours`), formes lissées (`smooth`). L'impression passe par `window.print()` et la feuille `@media print` de `index.html` : une page A4 par trou.
 - Carnet vierge A6 (`a6Page`, `renderA6`, `syncBook`) : une page de poche 105 × 148 mm par trou, tirée du seul terrain (ligne du trou de `feat.holes`, relief, contours). Aucun club ni plan de jeu : Hugo trace d'abord, imprime le carnet vierge, prépare son plan, et le carnet avec plan viendra ensuite. Repère de la page : origine au départ, « le long » vers le green, « en travers » positif à droite. Les tuiles photo sont posées dans le SVG par une transformation affine. Le format d'impression A6 est injecté par `syncBook` dans une feuille `#pgA6` placée en fin de `<body>` (la feuille principale est dans le corps de page : une règle `@page` mise dans `<head>` serait écrasée).
+- Départs par couleur (`TEE`, outils `ty` et `tw`) : un point par trou et par couleur, posé d'un toucher en mode Dessiner. La ligne du trou donne le chemin ; dans le carnet A6, le départ choisi (`st.tee`) remplace le premier point de la ligne. Sans départ posé, la page part du début de la ligne et le dit.
 - Mode Dessiner : événements `pointer*` en phase de capture sur le conteneur de la carte. Un stylet vu une fois (`penSeen`) réserve le dessin au stylet et laisse les doigts à la carte.
 
 ## Vérifier un changement

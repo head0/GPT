@@ -86,15 +86,17 @@ function dispPoly(s){
 /* Contours du parcours = OpenStreetMap + tracés faits à la main (mode Dessiner).
    Les tracés vivent dans le navigateur (clé gp2-draw) ; traces.json, à la racine du site, en est la copie partagée. */
 const KINDS=["fairway","tree","water","bunker","green","tee"];
-const KCOL={fairway:"#9be36f",tree:"#1f5a2c",water:"#58b0ff",bunker:"#ffe9a3",green:"#35e08a",tee:"#ffffff",hole:"#f5c400"};
-const KLAB={move:"Déplacer",green:"Green",fairway:"Fairway",bunker:"Bunker",water:"Eau",tee:"Départ",tree:"Arbres",hole:"Ligne du trou",erase:"Gomme"};
+const KCOL={fairway:"#9be36f",tree:"#1f5a2c",water:"#58b0ff",bunker:"#ffe9a3",green:"#35e08a",tee:"#ffffff",hole:"#f5c400",ty:"#f2c200",tw:"#ffffff"};
+const KLAB={move:"Déplacer",green:"Green",fairway:"Fairway",bunker:"Bunker",water:"Eau",tee:"Contour départ",tree:"Arbres",hole:"Ligne du trou",erase:"Gomme",ty:"Départ jaune",tw:"Départ blanc"};
+/* Départs par couleur : un point par trou et par couleur, posé d'un toucher. La ligne du trou donne le chemin ; le départ choisi en remplace le premier point. */
+const TEE={y:{n:"jaunes",s:"jaune",c:"#f2c200"},w:{n:"blancs",s:"blanc",c:"#ffffff"}};
 const bbOf=c=>{let a=90,b=180,e=-90,g=-180;for(const p of c){a=Math.min(a,p[0]);b=Math.min(b,p[1]);e=Math.max(e,p[0]);g=Math.max(g,p[1])}return[a,b,e,g]};
 let osmRaw=null,TRACES=null,draw=null,undo=[];
 /* Un contour OpenStreetMap n'a pas d'identifiant chez nous : on le reconnaît à son type, son premier point et son nombre de points.
    Si le contour est corrigé dans OpenStreetMap, la clé change et il réapparaît, ce qui est le comportement voulu. */
 const okey=(k,c)=>k+":"+c[0][0].toFixed(6)+","+c[0][1].toFixed(6)+":"+c.length;
 function rebuildFeat(){
-  const f={holes:{},hidden:[],pins:(osmRaw&&osmRaw.pins)||[]};for(const k of KINDS)f[k]=[];
+  const f={holes:{},hidden:[],tees:(draw&&draw.tees)||{},pins:(osmRaw&&osmRaw.pins)||[]};for(const k of KINDS)f[k]=[];
   const hid=new Set((draw&&draw.hide)||[]);
   if(osmRaw){for(const k of KINDS)for(const c of osmRaw[k]||[]){const key=okey(k,c);if(hid.has(key))f.hidden.push({k,c,key});else f[k].push({c,bb:bbOf(c),src:"osm",key})}for(const h in osmRaw.holes||{})f.holes[h]={...osmRaw.holes[h]}}
   if(draw){for(const k of KINDS)for(const t of draw[k]||[])f[k].push({c:t.c,bb:bbOf(t.c),src:"me",id:t.id});for(const h in draw.holes||{})f.holes[h]={...(f.holes[h]||{}),pts:draw.holes[h].pts,src:"me"}}
@@ -107,7 +109,7 @@ function initDraw(){
   if(r&&(!dev||(!dev.dirty&&(r.updated||0)>(dev.base||0)))){draw={...clone(r),base:r.updated||0,dirty:false};all[C.key]=draw;ls.set("gp2-draw",all)}
   else draw=dev||{updated:0,base:0,dirty:false};
   if(r&&draw.dirty&&(r.updated||0)>=(draw.updated||0)){draw.dirty=false;draw.base=r.updated}
-  for(const k of KINDS)draw[k]=draw[k]||[];draw.holes=draw.holes||{};draw.hide=draw.hide||[];undo=[];
+  for(const k of KINDS)draw[k]=draw[k]||[];draw.holes=draw.holes||{};draw.hide=draw.hide||[];draw.tees=draw.tees||{};undo=[];
 }
 function saveDraw(){const was=isDrawn(C);draw.updated=Date.now();draw.dirty=true;const all=drawAll();all[C.key]=draw;ls.set("gp2-draw",all);rebuildFeat();if(isDrawn(C)!==was)fillCourses();render()}
 const TR=fetch("traces.json").then(r=>r.ok?r.json():null).catch(()=>null);
@@ -269,6 +271,8 @@ function drawMap(S){
       if(mine)pg.on("click",ev=>{L.DomEvent.stop(ev);if(st.tool==="erase"){const a=draw[k],x=a.findIndex(t=>t.id===f.id);if(x>=0){undo.push({op:"del",k,t:a[x]});a.splice(x,1);saveDraw()}}});
       else pg.on("click",ev=>{L.DomEvent.stop(ev);if(st.tool==="erase"&&draw){draw.hide.push(f.key);undo.push({op:"hide",key:f.key});saveDraw()}});
     }
+    for(const hh in draw.tees)for(const k in draw.tees[hh]){const p=draw.tees[hh][k];if(!TEE[k])continue;
+      L.circleMarker(p,{radius:hh===st.hole?8:5,color:"#10201a",weight:2,fillColor:TEE[k].c,fillOpacity:1}).addTo(grp).on("click",ev=>{L.DomEvent.stop(ev);if(st.tool==="erase"){undo.push({op:"tee",h:hh,k,prev:p});delete draw.tees[hh][k];saveDraw()}})}
     // contours OpenStreetMap masqués : gardés en gris pour pouvoir les remettre d'un coup de gomme
     for(const h of feat.hidden)L.polygon(h.c,{color:"#d0d0d0",weight:1.5,dashArray:"2 6",fillColor:"#fff",fillOpacity:.05,interactive:true}).addTo(grp)
       .on("click",ev=>{L.DomEvent.stop(ev);if(st.tool==="erase"&&draw){draw.hide=draw.hide.filter(x=>x!==h.key);undo.push({op:"show",key:h.key});saveDraw()}});
@@ -361,7 +365,7 @@ function render(){
   $("hPar").textContent=o&&o.par?"Par "+o.par:"";
   $("osm").hidden=!o;
   $("hint").hidden=st.mode==="draw"?false:n>=2&&st.mode!=="rep";
-  $("hint").textContent=st.mode==="draw"?(st.tool==="erase"?"Touche un tracé pour l'effacer. Un contour OpenStreetMap (pointillés) est masqué : retouche-le pour le remettre.":st.tool==="move"?"Déplace et zoome la carte, puis reprends un outil.":st.tool==="hole"?"Trace la ligne de jeu du trou, du départ jusqu'au green.":`Fais le tour ${({green:"du green",fairway:"du fairway",bunker:"du bunker",water:"de l'eau",tee:"du départ",tree:"du massif d'arbres"})[st.tool]} d'un seul trait${penSeen?" au stylet. Les doigts bougent la carte.":"."}`):st.mode==="rep"?"Touche un obstacle ou un point de repère : tu auras sa distance depuis le départ et jusqu'au green.":st.dir==="rev"?(n?"Touche l'endroit d'où tu veux jouer ce coup. Active « Arcs clubs » pour voir d'où chaque club atteint la cible.":"Touche le green, puis remonte vers le départ."):(n?"Touche ta zone de chute, puis le green. Les points se déplacent au doigt.":"Touche la carte pour poser le départ, puis tes zones de chute, puis le green.");
+  $("hint").textContent=st.mode==="draw"?(st.tool==="erase"?"Touche un tracé pour l'effacer. Un contour OpenStreetMap (pointillés) est masqué : retouche-le pour le remettre.":st.tool==="move"?"Déplace et zoome la carte, puis reprends un outil.":st.tool==="ty"||st.tool==="tw"?`Touche l'emplacement du départ ${TEE[st.tool[1]].s} du trou affiché.`:st.tool==="hole"?"Trace la ligne de jeu du trou, du départ jusqu'au green.":`Fais le tour ${({green:"du green",fairway:"du fairway",bunker:"du bunker",water:"de l'eau",tee:"du départ",tree:"du massif d'arbres"})[st.tool]} d'un seul trait${penSeen?" au stylet. Les doigts bougent la carte.":"."}`):st.mode==="rep"?"Touche un obstacle ou un point de repère : tu auras sa distance depuis le départ et jusqu'au green.":st.dir==="rev"?(n?"Touche l'endroit d'où tu veux jouer ce coup. Active « Arcs clubs » pour voir d'où chaque club atteint la cible.":"Touche le green, puis remonte vers le départ."):(n?"Touche ta zone de chute, puis le green. Les points se déplacent au doigt.":"Touche la carte pour poser le départ, puis tes zones de chute, puis le green.");
   const w=$("shots").clientWidth||340;let html="",tot=0,totPl=0;
   for(const s of S){
     tot+=s.d;totPl+=s.pl??s.d;
@@ -394,7 +398,7 @@ function render(){
   $("drawbar").hidden=st.mode!=="draw";
   if(st.mode==="draw"){
     document.querySelectorAll("#tools button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===st.tool));
-    const nb=draw?KINDS.reduce((a,k)=>a+draw[k].length,0)+Object.keys(draw.holes).length+draw.hide.length:0;
+    const nb=draw?KINDS.reduce((a,k)=>a+draw[k].length,0)+Object.keys(draw.holes).length+draw.hide.length+Object.values(draw.tees).reduce((a,t)=>a+Object.keys(t).length,0):0;
     $("dInfo").textContent=!draw?"":nb?`${nb} tracé${nb>1?"s":""} sur ${C.name}${draw.dirty?", pas encore exporté"+(nb>1?"s":""):""}`:"Aucun tracé sur ce parcours.";
   }
   syncDrag();
@@ -442,7 +446,7 @@ function contours(z,nx,ny,iv,px){   // courbes de niveau par « marching squares
 const cen=c=>[c.reduce((a,p)=>a+p[0],0)/c.length,c.reduce((a,p)=>a+p[1],0)/c.length];
 function a6Page(h,photo){
   const o=feat&&feat.holes[h];if(!o||!o.pts||o.pts.length<2)return null;
-  const raw=o.pts,T=raw[0],end=raw[raw.length-1];let gp=null,gd=35;
+  const tz=(feat.tees&&feat.tees[h])||{},tk=st.tee==="w"?"w":"y",raw=tz[tk]?[tz[tk]].concat(o.pts.slice(1)):o.pts,T=raw[0],end=raw[raw.length-1];let gp=null,gd=35;
   for(const f of feat.green){const d=dist(cen(f.c),end);if(d<gd){gd=d;gp=f.c}}
   const G=gp?cen(gp):end,uv=local(T,G),LS=Math.hypot(uv[0],uv[1]);if(LS<30)return null;
   const u=[uv[0]/LS,uv[1]/LS],v=[u[1],-u[0]];
@@ -498,7 +502,7 @@ function a6Page(h,photo){
     const dd=r*r-(cLo+9)*(cLo+9);if(dd>0&&r>50&&LS-Math.sqrt(dd)>aLo+6)S.push(lab(MX+1,Y(LS-Math.sqrt(dd))+.75,r))}
   for(const r of[100,150,200,250,300]){if(r>LS-35||(r===100&&LS>260)||(r===300&&LS<400))continue;const dd=r*r-(cHi-2)*(cHi-2);if(dd<=0)continue;const q=[];for(let i=0;i<12;i++){const c=cHi-22+i*2;q.push([Math.sqrt(Math.max(0,r*r-c*c)),c])}
     S.push(`<path d="${pth(mp(q))}" fill="none" stroke="${RU}" stroke-width=".3"/>`+lab(MX+MW-1,Y(Math.sqrt(dd))-.6,r,RU,"end"))}
-  S.push(`<path d="${pth(mp(LINE))}" fill="none" stroke="${IK}" stroke-width=".28" stroke-dasharray="1.1 .8"/><circle cx="${f(X(0))}" cy="${f(Y(0))}" r=".95" fill="#f2c200" stroke="${IK}" stroke-width=".3"/>`);
+  S.push(`<path d="${pth(mp(LINE))}" fill="none" stroke="${IK}" stroke-width=".28" stroke-dasharray="1.1 .8"/>${Object.keys(tz).filter(q=>q!==tk&&TEE[q]).map(q=>{const p=fr(tz[q]);return`<circle cx="${f(X(p[1]))}" cy="${f(Y(p[0]))}" r=".7" fill="${TEE[q].c}" stroke="${IK}" stroke-width=".18"/>`}).join("")}<circle cx="${f(X(0))}" cy="${f(Y(0))}" r=".95" fill="${tz[tk]?TEE[tk].c:"#d9d9d9"}" stroke="${IK}" stroke-width=".3"/>`);
   for(const z of haz.slice(0,5)){const right=z.c>0,xl=right?X(z.cmax)+.7:X(z.cmin)-.7;if(xl>MX+7&&xl<MX+MW-8)S.push(lab(xl,Y(z.a)+.6,Math.round(z.d0)+"·"+Math.round(z.d1),RU,right?"start":"end",1.75))}
   const down=steep.filter(r=>sl[r[0]]<0);let win=null;
   if(sG&&sG>100&&sG<=250&&down.length&&SS[down[0][0]]<300&&SS[down[0][0]]-sG>=15){   // fenêtre : le green est en vue et la forte descente n'a pas commencé
@@ -555,10 +559,10 @@ function a6Page(h,photo){
   const g=C.groups.find(g=>g.ids.includes(h)),num=h.replace(/^\D+/,"")||h,par=o.par?`Par ${o.par} · `:"";
   const hd=`<rect x="5" y="5" width="10.5" height="10.5" rx="1.6" fill="${IK}"/><text x="10.25" y="13.6" font-family="Barlow Semi Condensed" font-size="${num.length<2?9.4:7.6}" font-weight="700" fill="#fff" text-anchor="middle">${esc(num)}</text>
     <text x="17.6" y="9.3" font-family="Barlow Semi Condensed" font-size="4.6" font-weight="700" fill="${IK}" letter-spacing=".1">${esc(C.name.toUpperCase())}${g&&g.g?` <tspan font-weight="500">· ${esc(g.g)}</tspan>`:""}</text>
-    <text x="17.6" y="14.2" font-size="2.9" font-weight="600" fill="${IK}">${par}${Math.round(LP)} m${hasZ?" · "+mn(zG-ZP[0])+" m":""}</text>
+    <text x="17.6" y="14.2" font-size="2.9" font-weight="600" fill="${IK}">${par}${Math.round(LP)} m${tz[tk]?" "+TEE[tk].n:""}${hasZ?" · "+mn(zG-ZP[0])+" m":""}</text>
     <text x="${PW-5}" y="8.6" font-size="1.9" fill="${GR}" text-anchor="end"><tspan fill="${IK}" font-weight="600">150</tspan> au centre du green · <tspan fill="${RU}" font-weight="600">150</tspan> depuis le départ</text>
     <text x="${PW-5}" y="11.6" font-size="1.9" fill="${GR}" text-anchor="end">${hasZ?"courbes tous les mètres · ":""}<tspan fill="${RU}" font-weight="600">195·212</tspan> obstacle : entrée · sortie</text>
-    <text x="${PW-5}" y="14.6" font-size="1.9" fill="${GR}" text-anchor="end">ligne ${o.src==="me"?"tracée à la main":"OpenStreetMap"}${gp?"":" · green non tracé"}</text>`;
+    <text x="${PW-5}" y="14.6" font-size="1.9" fill="${GR}" text-anchor="end">${tz[tk]?"":"départ "+TEE[tk].n+" non posé · "}${Object.keys(tz).filter(q=>q!==tk&&TEE[q]).map(q=>TEE[q].n+" "+Math.round(LP-seg[0]+dist(tz[q],raw[1]))+" m · ").join("")}ligne ${o.src==="me"?"tracée":"OpenStreetMap"}${gp?"":" · green non tracé"}</text>`;
   return`<svg class="a6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}" font-family="Barlow">${hd}${S.join("")}<text x="5" y="${PH-3.2}" font-size="1.55" fill="#7a827b">Carnet vierge. ${esc(C.dem?"Relief : "+C.dem.src+". ":"")}Visibilité calculée sur le sol nu, sans les arbres. Contours : OpenStreetMap et tracés.</text></svg>`;
 }
 function renderA6(){
@@ -638,7 +642,7 @@ function greenSvg(h){
   return{svg:sc.svg,txt:dims+"Flèches : sens de la descente (bleu sous 2 %, orange 2 à 4 %, rouge au-delà). Courbes tous les 25 cm."};
 }
 function syncBook(){   // A6 = carnet vierge de poche ; A4 = l'ancien carnet avec le plan de jeu. Le format de page d'impression suit le choix.
-  const a6=st.book==="a6";$("bA6").setAttribute("aria-pressed",a6);$("bA4").setAttribute("aria-pressed",!a6);$("a6photo").checked=st.a6photo!==false;$("a6opt").hidden=!a6;$("copyAll").hidden=a6;
+  const a6=st.book==="a6";$("bA6").setAttribute("aria-pressed",a6);$("bA4").setAttribute("aria-pressed",!a6);$("a6photo").checked=st.a6photo!==false;$("a6opt").hidden=!a6;$("a6teeL").hidden=!a6;$("a6tee").value=st.tee==="w"?"w":"y";$("copyAll").hidden=a6;
   let e=document.getElementById("pgA6");if(a6&&!e){e=document.createElement("style");e.id="pgA6";e.textContent="@media print{@page{size:105mm 148mm;margin:0}#book{display:block}svg.a6{width:105mm;height:148mm;max-width:none;border:0;border-radius:0;break-after:page}svg.a6:last-child{break-after:auto}}";document.body.append(e)}
   if(!a6&&e)e.remove();
 }
@@ -742,7 +746,7 @@ async function copy(btn,text,label){try{await navigator.clipboard.writeText(text
 $("copy").onclick=()=>{const r=planText(pk(),st.hole);copy($("copy"),r?[C.name+" – "+r.title,...r.lines,...r.reps,r.note].filter(Boolean).join("\n"):"","Copier le plan")};
 $("copyAll").onclick=()=>copy($("copyAll"),C.name+"\n\n"+bookText(),"Copier le texte");
 $("print").onclick=()=>{renderBook();window.print()};
-$("bA6").onclick=()=>{st.book="a6";savePref();render()};$("bA4").onclick=()=>{st.book="a4";savePref();render()};$("a6photo").onchange=e=>{st.a6photo=e.target.checked;savePref();render()};
+$("bA6").onclick=()=>{st.book="a6";savePref();render()};$("bA4").onclick=()=>{st.book="a4";savePref();render()};$("a6photo").onchange=e=>{st.a6photo=e.target.checked;savePref();render()};$("a6tee").onchange=e=>{st.tee=e.target.value;savePref();render()};
 new ResizeObserver(()=>map.invalidateSize()).observe($("map"));
 let lastW=0;const ro=new ResizeObserver(()=>{const w=$("shots").clientWidth;if(w&&w!==lastW){lastW=w;render()}});ro.observe($("shots"));
 
@@ -761,7 +765,7 @@ Promise.all([fetch("courses.json").then(r=>r.json()),TR]).then(([cs,t])=>{
    Stylet (Apple Pencil) : il dessine, les doigts déplacent la carte. Sans stylet : le doigt ou la souris dessinent,
    et l'outil « Déplacer » rend la main à la carte. Le trait est simplifié, puis fermé en polygone (sauf la ligne du trou). */
 let penSeen=false,stroke=null;
-$("tools").innerHTML=["move","green","fairway","bunker","water","tee","tree","hole","erase"].map(t=>`<button data-t="${t}">${t in KCOL?`<i style="background:${KCOL[t]}"></i>`:""}${KLAB[t]}</button>`).join("");
+$("tools").innerHTML=["move","hole","ty","tw","green","fairway","bunker","water","tee","tree","erase"].map(t=>`<button data-t="${t}">${t in KCOL?`<i style="background:${KCOL[t]}"></i>`:""}${KLAB[t]}</button>`).join("");
 $("tools").onclick=e=>{const b=e.target.closest("button");if(b){st.tool=b.dataset.t;savePref();render()}};
 const isShape=()=>st.mode==="draw"&&st.tool!=="move"&&st.tool!=="erase";
 function syncDrag(){if(stroke)return;if(isShape()&&!penSeen)map.dragging.disable();else map.dragging.enable()}
@@ -782,6 +786,9 @@ mapEl.addEventListener("pointermove",e=>{
 function endStroke(e){
   if(!stroke||e.pointerId!==stroke.id)return;
   const t=stroke;stroke=null;t.line.remove();syncDrag();
+  if(t.tool==="ty"||t.tool==="tw"){   // départ : un simple toucher, on garde le point où le stylet se lève
+    if(e.type==="pointercancel")return;const q=map.containerPointToLatLng(t.px[t.px.length-1]),k=t.tool[1],cur=draw.tees[st.hole]||{};
+    undo.push({op:"tee",h:st.hole,k,prev:cur[k]||null});draw.tees[st.hole]={...cur,[k]:[+q.lat.toFixed(6),+q.lng.toFixed(6)]};saveDraw();return}
   if(e.type==="pointercancel"||t.px.length<4)return;
   const xs=t.px.map(p=>p.x),ys=t.px.map(p=>p.y),size=Math.hypot(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));if(size<12)return;
   const toLL=p=>{const q=map.containerPointToLatLng(p);return[+q.lat.toFixed(6),+q.lng.toFixed(6)]};
@@ -800,13 +807,14 @@ $("dUndo").onclick=()=>{
   if(u.op==="add"){const a=draw[u.k],x=a.findIndex(t=>t.id===u.id);if(x>=0)a.splice(x,1)}
   else if(u.op==="del")draw[u.k].push(u.t);
   else if(u.op==="hole"){if(u.prev)draw.holes[u.h]=u.prev;else delete draw.holes[u.h]}
+  else if(u.op==="tee"){const c=draw.tees[u.h]||{};if(u.prev)c[u.k]=u.prev;else delete c[u.k];draw.tees[u.h]=c}
   else if(u.op==="hide")draw.hide=draw.hide.filter(x=>x!==u.key);
   else if(u.op==="show")draw.hide.push(u.key);
   saveDraw();
 };
 $("dExp").onclick=()=>{   // traces.json = tous les parcours, à déposer dans site/ du dépôt
   const all=drawAll(),courses={...((TRACES&&TRACES.courses)||{})};
-  for(const k in all){const d=all[k],o={updated:d.updated||0,holes:d.holes||{},hide:d.hide||[]};for(const kd of KINDS)o[kd]=d[kd]||[];if(KINDS.some(kd=>o[kd].length)||Object.keys(o.holes).length||o.hide.length||courses[k])courses[k]=o}
+  for(const k in all){const d=all[k],o={updated:d.updated||0,holes:d.holes||{},hide:d.hide||[],tees:d.tees||{}};for(const kd of KINDS)o[kd]=d[kd]||[];if(KINDS.some(kd=>o[kd].length)||Object.keys(o.holes).length||o.hide.length||Object.keys(o.tees).length||courses[k])courses[k]=o}
   const blob=new Blob([JSON.stringify({app:"plan-de-parcours-traces",version:1,exported:new Date().toISOString(),courses})],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="traces.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   $("dInfo").textContent="traces.json téléchargé : dépose-le dans le dossier site/ du dépôt pour le partager.";
