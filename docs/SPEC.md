@@ -16,6 +16,7 @@
 
 - **Éditeur de tracés** (mode Dessiner) : main levée au stylet, gomme, annuler, export `traces.json`.
 - **Carnet vierge A6** dans l'app (plan, distances, obstacles, profil, zoom green, notes), avec ou sans fond photo. À suivre : le même carnet avec le plan de jeu (zones de chute, clubs, dispersion, zones à viser et à éviter), puis le format compétition (green au 1:480).
+- **Hors-limites et zones à pénalité** tracés à la main (ligne blanche, zones rouge et jaune), repris dans la vue dessin, les deux carnets et les alertes du plan de jeu (ligne de jeu qui coupe un hors-limites, dispersion qui déborde). Arbres isolés visibles dans le carnet avec leur distance.
 - **Vue dessin** sur la carte pour les parcours dont les greens sont connus, avec bascule Photo et curseur de transparence (photo visible à travers le dessin). Contours OpenStreetMap masquables à la gomme.
 - **Carnet** : un dessin par trou, zoom sur le green, impression ou PDF une page par trou.
 - **Vol et total** par club.
