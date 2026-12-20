@@ -11,6 +11,7 @@ Tu traces chaque trou (du départ au green, ou en remontant depuis le green) et 
 
 Sur la carte :
 
+- **Carnet vierge A6.** Onglet Carnet, bouton **Carnet vierge A6** : une page de poche par trou avec le plan, les distances au green et depuis le départ, l'entrée et la sortie des obstacles, le profil, le zoom green avec ses pentes et des lignes de notes. Rien n'y dépend du sac : c'est le support pour préparer son plan de jeu. Il faut une ligne de trou (OpenStreetMap ou outil « Ligne du trou »).
 - **Photo ou dessin.** Les parcours dont les greens sont tracés s'ouvrent en vue dessinée (fairways, greens, bunkers, eau, courbes de niveau). Le bouton **Photo** bascule sur la photo aérienne, et le curseur juste dessous dose le mélange : la photo se voit à travers le dessin, ce qui permet de contrôler un contour ou de lire un fairway caché par une ombre. Les autres parcours s'ouvrent en photo. En mode Dessiner, la **Gomme** masque aussi un contour OpenStreetMap faux, pour le redessiner par-dessus.
 - **Relief** : courbes de niveau fines sur un ombrage léger. **Pentes** : petites flèches dans le sens de la descente. **Arcs clubs** : jusqu'où porte chaque club, dénivelé compris.
 - **Ma position** : point GPS et distance au green.

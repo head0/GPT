@@ -250,8 +250,12 @@ details.club .body{padding:0 14px 14px;display:grid;gap:10px}
 .ch .l{font-size:15px}
 .ch .nt{font-size:14px;color:var(--mut)}
 #book{display:grid;gap:8px}
+svg.a6{display:block;width:100%;max-width:440px;height:auto;background:#fff;border:1px solid #c9c2ab;border-radius:6px}
+.tools button[aria-pressed=true]{background:var(--deep);color:#fff}
+.ck{display:flex;align-items:center;gap:6px;min-height:44px;font-size:15px}
 </style>
     <div class="tab" id="t-carnet" hidden>
+      <div class="tools"><button id="bA6" aria-pressed="false">Carnet vierge A6</button><button id="bA4" aria-pressed="true">Plan de jeu A4</button><label id="a6opt" class="ck" hidden><input type="checkbox" id="a6photo" checked> Fond photo</label></div>
       <div class="tools"><button id="print" class="main">Imprimer ou PDF</button><button id="copyAll">Copier le texte</button></div>
       <div id="book"></div>
     </div>

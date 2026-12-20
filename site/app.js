@@ -436,6 +436,136 @@ function contours(z,nx,ny,iv,px){   // courbes de niveau par « marching squares
   }
   return{n:dn,i:di};
 }
+/* ---------- carnet A6 vierge : une page de poche par trou, tirée du seul terrain ----------
+   Aucun club, aucun plan de jeu : la ligne du trou (tracée ou OpenStreetMap), le relief et les contours.
+   Repère de la page : origine au départ, « le long » vers le green, « en travers » positif à droite du joueur. */
+const cen=c=>[c.reduce((a,p)=>a+p[0],0)/c.length,c.reduce((a,p)=>a+p[1],0)/c.length];
+function a6Page(h,photo){
+  const o=feat&&feat.holes[h];if(!o||!o.pts||o.pts.length<2)return null;
+  const raw=o.pts,T=raw[0],end=raw[raw.length-1];let gp=null,gd=35;
+  for(const f of feat.green){const d=dist(cen(f.c),end);if(d<gd){gd=d;gp=f.c}}
+  const G=gp?cen(gp):end,uv=local(T,G),LS=Math.hypot(uv[0],uv[1]);if(LS<30)return null;
+  const u=[uv[0]/LS,uv[1]/LS],v=[u[1],-u[0]];
+  const fr=p=>{const d=local(T,p);return[d[0]*u[0]+d[1]*u[1],d[0]*v[0]+d[1]*v[1]]},un=(a,c)=>offs(T,a*u[0]+c*v[0],a*u[1]+c*v[1]);
+  const zf=(a,c)=>{const e=elev(...un(a,c));return e==null?NaN:e};
+  const LINE=raw.slice(0,-1).map(fr).concat([[LS,0]]),seg=LINE.slice(1).map((p,i)=>Math.hypot(p[0]-LINE[i][0],p[1]-LINE[i][1])),LP=seg.reduce((a,b)=>a+b,0);
+  const onLine=s=>{s=Math.max(0,Math.min(LP,s));for(let i=0;i<seg.length;i++){if(s<=seg[i]||i===seg.length-1){const t=Math.min(1,s/seg[i]),a=LINE[i],b=LINE[i+1];return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]}s-=seg[i]}};
+  const dLine=p=>{let m=1e9;for(let i=0;i<seg.length;i++){const a=LINE[i],b=LINE[i+1],t=Math.max(0,Math.min(1,((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/(seg[i]*seg[i]||1)));m=Math.min(m,Math.hypot(p[0]-a[0]-(b[0]-a[0])*t,p[1]-a[1]-(b[1]-a[1])*t))}return m};
+  // profil le long de la ligne, tous les 2 m
+  const SS=[],PL=[],ZP=[];for(let s=0;s<=LP+.01;s+=2){const p=onLine(s);SS.push(s);PL.push(p);ZP.push(zf(p[0],p[1]))}
+  const zG=zf(LS,0),hasZ=!!dem&&ZP.every(z=>z===z)&&zG===zG,zi=s=>{s=Math.max(0,Math.min(LP,s));const i=Math.min(ZP.length-2,Math.floor(s/2)),t=s/2-i;return ZP[i]+(ZP[i+1]-ZP[i])*t};
+  const slope=s=>{const a=Math.max(0,s-10),b=Math.min(LP,s+10);return(zi(b)-zi(a))/(b-a)*100};
+  let sG=null,hidden=[],steep=[],iC=0,sl=[];
+  if(hasZ){
+    // visibilité : yeux à 1,65 m, on cherche à voir la surface du green par-dessus le sol nu (les arbres ne comptent pas)
+    const nV=Math.max(1,SS.length-8),vis=[];
+    for(let i=0;i<nV;i++){const a=PL[i][0],c=PL[i][1],d=Math.hypot(LS-a,c),n=Math.max(2,Math.floor(d/2)),eye=ZP[i]+1.65;let ok=true;for(let q=1;q<n&&ok;q++){const t=q/n;if(zf(a+(LS-a)*t,c-c*t)>=eye+(zG-eye)*t)ok=false}vis.push(ok)}
+    for(let i=nV-1;i>=0&&vis[i];i--)sG=SS[i];
+    const runs=(m,len)=>{const r=[];for(let i=0;i<m.length;i++)if(m[i]){let j=i;while(j+1<m.length&&m[j+1])j++;if(SS[j]-SS[i]>=len)r.push([i,j]);i=j}return r};
+    sl=SS.map(slope);const inn=s=>s>12&&s<LP-12;
+    steep=runs(SS.map((s,i)=>inn(s)&&sl[i]<=-8),16).concat(runs(SS.map((s,i)=>inn(s)&&sl[i]>=8),16));hidden=runs(SS.map((s,i)=>i<nV&&!vis[i]),20);
+    ZP.forEach((z,i)=>{if(z>ZP[iC])iC=i});
+  }
+  const haz=[];
+  for(const[kind,L]of[["bunker",feat.bunker],["eau",feat.water]])for(const f of L){
+    const ex=f.c.map(fr).filter(p=>dLine(p)<42);if(!ex.length)continue;const dd=ex.map(p=>Math.hypot(p[0],p[1])),d0=Math.min(...dd),d1=Math.max(...dd);
+    if(d0>70&&d1<LS-35)haz.push({kind,d0,d1,a:ex.reduce((s,p)=>s+p[0],0)/ex.length,c:ex.reduce((s,p)=>s+p[1],0)/ex.length,cmin:Math.min(...ex.map(p=>p[1])),cmax:Math.max(...ex.map(p=>p[1]))})}
+  haz.sort((a,b)=>a.d0-b.d0);
+  // ----- mise en page (millimètres)
+  const PW=105,PH=148,MX=5,MY=18,MW=52,MH=123.5,PX=58.6,PWD=9,CX=70,CW=30,IK="#1f2b22",RU="#b4411a",GR="#5b655d",f=n=>n.toFixed(2),mn=n=>Math.abs(n)<.5?"0":(n>0?"+":"−")+Math.abs(n).toFixed(0);
+  let MB=14,MF=27;const k=Math.min(.62,MH/(LS+MB+MF)),pad=(MH/k-(LS+MB+MF))/2;MB+=pad;MF+=pad;
+  const cs=LINE.map(p=>p[1]),c0=(Math.min(...cs)+Math.max(...cs))/2,X=c=>MX+MW/2+(c-c0)*k,Y=a=>MY+MH-(a+MB)*k,aLo=-MB,aHi=LS+MF,cLo=c0-MW/2/k,cHi=c0+MW/2/k;
+  const pth=(q,cl)=>"M"+q.map(p=>f(p[0])+","+f(p[1])).join("L")+(cl?"Z":""),mp=q=>q.map(p=>[X(p[1]),Y(p[0])]),HALO='style="paint-order:stroke;stroke:#fff;stroke-width:.7;stroke-linejoin:round"';
+  const near=c=>{const p=fr(c[0]);return p[0]>aLo-150&&p[0]<aHi+150&&Math.abs(p[1]-c0)<250},shp=(L,at)=>L.filter(x=>near(x.c)).map(x=>`<path d="${pth(mp(x.c.map(fr)),1)}" ${at}/>`).join("");
+  const S=[`<clipPath id="m${esc(h)}"><rect x="${MX}" y="${MY}" width="${MW}" height="${MH}" rx="1.2"/></clipPath><g clip-path="url(#m${esc(h)})">`];
+  if(photo){   // tuiles photo redressées : chaque tuile est posée par une transformation affine calculée sur trois de ses coins
+    const lg=Math.log2((C.tiles.size||1024)/256),z=Math.max(C.tiles.min,C.tiles.max-1)-lg,n=2**z,tx=lo=>(lo+180)/360*n,ty=la=>(1-Math.asinh(Math.tan(la*RAD))/Math.PI)/2*n;
+    const cr=[un(aLo,cLo),un(aLo,cHi),un(aHi,cLo),un(aHi,cHi)],cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+    const x0=cl(Math.floor(Math.min(...cr.map(p=>tx(p[1])))),Math.floor(tx(C.bounds.w)),Math.floor(tx(C.bounds.e))),x1=cl(Math.floor(Math.max(...cr.map(p=>tx(p[1])))),Math.floor(tx(C.bounds.w)),Math.floor(tx(C.bounds.e)));
+    const y0=cl(Math.floor(Math.min(...cr.map(p=>ty(p[0])))),Math.floor(ty(C.bounds.n)),Math.floor(ty(C.bounds.s))),y1=cl(Math.floor(Math.max(...cr.map(p=>ty(p[0])))),Math.floor(ty(C.bounds.n)),Math.floor(ty(C.bounds.s)));
+    const P=(x,y)=>{const p=fr([Math.atan(Math.sinh(Math.PI*(1-2*y/n)))/RAD,x/n*360-180]);return[X(p[1]),Y(p[0])]};
+    S.push(`<rect x="${MX}" y="${MY}" width="${MW}" height="${MH}" fill="#e6e9e2"/>`);
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const a=P(x,y),b=P(x+1,y),c=P(x,y+1);S.push(`<image href="c/${C.key}/t/${z}/${x}/${y}.jpg" width="1.004" height="1.004" preserveAspectRatio="none" transform="matrix(${f(b[0]-a[0])} ${f(b[1]-a[1])} ${f(c[0]-a[0])} ${f(c[1]-a[1])} ${f(a[0])} ${f(a[1])})"/>`)}
+    S.push(`<rect x="${MX}" y="${MY}" width="${MW}" height="${MH}" fill="#eef1ee" opacity=".4"/>`);
+  }else S.push(`<rect x="${MX}" y="${MY}" width="${MW}" height="${MH}" fill="#eef0e2"/>`);
+  S.push(shp(feat.tree||[],`fill="#9dbb8b" fill-opacity="${photo?.25:1}"`)+shp(feat.fairway,`fill="#cfe6a8" fill-opacity="${photo?.42:1}" stroke="${photo?"#fff":"#a9c787"}" stroke-width=".22"`)+shp(feat.water,`fill="#a9d3ee" fill-opacity="${photo?.55:1}" stroke="#4f8fbd" stroke-width=".18"`));
+  if(hasZ){const st_=3,nc=Math.ceil((cHi-cLo)/st_)+1,na=Math.ceil((aHi-aLo)/st_)+1,Z=new Float64Array(nc*na);for(let j=0;j<na;j++)for(let i=0;i<nc;i++)Z[j*nc+i]=zf(aLo+j*st_,cLo+i*st_);
+    const ct=contours(Z,nc,na,1,(i,j)=>[X(cLo+i*st_)*10,Y(aLo+j*st_)*10]);S.push(`<g transform="scale(.1)" fill="none" stroke="#5a3d1e"><path d="${ct.n}" stroke-opacity=".42" stroke-width=".9"/><path d="${ct.i}" stroke-opacity=".75" stroke-width="2"/></g>`)}
+  S.push(shp(feat.tee,`fill="#9cc48a" fill-opacity="${photo?.5:1}" stroke="#4d7f45" stroke-width=".15"`)+shp(feat.bunker,`fill="#f6ecc9" stroke="#8d7a3f" stroke-width=".15"`)+shp(feat.green,`fill="#8fd08a" stroke="#2f7a3c" stroke-width=".22"`));
+  if(!gp)S.push(`<circle cx="${f(X(0))}" cy="${f(Y(LS))}" r="${f(11*k)}" fill="#8fd08a" fill-opacity=".35" stroke="#2f7a3c" stroke-width=".22" stroke-dasharray=".8 .6"/>`);
+  const lab=(x,y,t,col,an,sz,w)=>`<text x="${f(x)}" y="${f(y)}" font-size="${sz||2.1}" font-weight="${w||600}" fill="${col||IK}" text-anchor="${an||"start"}" ${HALO}>${t}</text>`;
+  for(let r=50;r<LS-5;r+=50){const q=[];for(let t=-180;t<=0;t+=2)q.push([LS+r*Math.sin(t*RAD),r*Math.cos(t*RAD)]);S.push(`<path d="${pth(mp(q))}" fill="none" stroke="${IK}" stroke-opacity=".55" stroke-width=".14"/>`);
+    const dd=r*r-(cLo+9)*(cLo+9);if(dd>0&&r>50&&LS-Math.sqrt(dd)>aLo+6)S.push(lab(MX+1,Y(LS-Math.sqrt(dd))+.75,r))}
+  for(const r of[100,150,200,250,300]){if(r>LS-35||(r===100&&LS>260)||(r===300&&LS<400))continue;const dd=r*r-(cHi-2)*(cHi-2);if(dd<=0)continue;const q=[];for(let i=0;i<12;i++){const c=cHi-22+i*2;q.push([Math.sqrt(Math.max(0,r*r-c*c)),c])}
+    S.push(`<path d="${pth(mp(q))}" fill="none" stroke="${RU}" stroke-width=".3"/>`+lab(MX+MW-1,Y(Math.sqrt(dd))-.6,r,RU,"end"))}
+  S.push(`<path d="${pth(mp(LINE))}" fill="none" stroke="${IK}" stroke-width=".28" stroke-dasharray="1.1 .8"/><circle cx="${f(X(0))}" cy="${f(Y(0))}" r=".95" fill="#f2c200" stroke="${IK}" stroke-width=".3"/>`);
+  for(const z of haz.slice(0,5)){const right=z.c>0,xl=right?X(z.cmax)+.7:X(z.cmin)-.7;if(xl>MX+7&&xl<MX+MW-8)S.push(lab(xl,Y(z.a)+.6,Math.round(z.d0)+"·"+Math.round(z.d1),RU,right?"start":"end",1.75))}
+  const down=steep.filter(r=>sl[r[0]]<0);let win=null;
+  if(sG&&sG>100&&sG<=250&&down.length&&SS[down[0][0]]<300&&SS[down[0][0]]-sG>=15){   // fenêtre : le green est en vue et la forte descente n'a pas commencé
+    const sD=SS[down[0][0]],aV=onLine(sG)[0],aD=onLine(sD)[0],xb=X(Math.max(onLine(sG)[1],onLine(sD)[1])+44),ym=(Y(aD)+Y(aV))/2;win=[sG,sD];
+    S.push(`<path d="M${f(xb-1.6)},${f(Y(aD))}h1.6V${f(Y(aV))}h-1.6" fill="none" stroke="${IK}" stroke-width=".4"/><text x="${f(xb+2.3)}" y="${f(ym)}" font-size="1.9" font-weight="700" fill="${IK}" text-anchor="middle" letter-spacing=".1" transform="rotate(-90 ${f(xb+2.3)} ${f(ym)})" ${HALO}>FENÊTRE</text>`)}
+  const na_=[u[1],v[1]],nx=MX+MW-5,ny=MY+MH-5,tx_=na_[1]*2.8,ty_=-na_[0]*2.8,an=Math.atan2(ty_,tx_);
+  S.push(`</g><rect x="${MX}" y="${MY}" width="${MW}" height="${MH}" rx="1.2" fill="none" stroke="${IK}" stroke-width=".25"/><path d="M${f(nx-tx_)},${f(ny-ty_)}L${f(nx+tx_)},${f(ny+ty_)}M${f(nx+tx_-1.1*Math.cos(an+.5))},${f(ny+ty_-1.1*Math.sin(an+.5))}L${f(nx+tx_)},${f(ny+ty_)}L${f(nx+tx_-1.1*Math.cos(an-.5))},${f(ny+ty_-1.1*Math.sin(an-.5))}" fill="none" stroke="${IK}" stroke-width=".3"/>`+lab(nx,ny-3.4,"N",IK,"middle",1.7));
+  // ----- profil aligné sur le plan
+  const pl=(x,y,t,col,an,sz,w,rot)=>`<text x="${f(x)}" y="${f(y)}" font-size="${sz||1.75}" font-weight="${w||500}" fill="${col||IK}" text-anchor="${an||"start"}"${rot?` transform="rotate(${rot} ${f(x)} ${f(y)})"`:""}>${t}</text>`;
+  S.push(`<rect x="${PX}" y="${MY}" width="${PWD}" height="${MH}" rx="1" fill="#f3f1e8"/>`+pl(PX+PWD/2,MY-1,"PROFIL",IK,"middle",1.7,600));
+  const crest=hasZ&&SS[iC]>30&&SS[iC]<LP-30&&ZP[iC]-Math.max(ZP[0],zG)>=1;
+  if(hasZ){const zlo=Math.floor(Math.min(...ZP,zG))-1,zhi=Math.ceil(Math.max(...ZP))+1,xz=z=>PX+1.2+(z-zlo)/(zhi-zlo)*(PWD-2.2),pr=PL.map((p,i)=>[xz(ZP[i]),Y(p[0])]);
+    for(const r of hidden)S.push(`<rect x="${PX}" y="${f(Y(PL[r[1]][0]))}" width="1.1" height="${f(Y(PL[r[0]][0])-Y(PL[r[1]][0]))}" fill="#8a8f88"/>`);
+    S.push(`<path d="${pth([[PX+1.2,pr[0][1]]].concat(pr,[[PX+1.2,pr[pr.length-1][1]]]),1)}" fill="#cdd9c0"/><path d="${pth(pr)}" fill="none" stroke="${IK}" stroke-width=".3"/>`);
+    for(const r of steep)S.push(`<path d="${pth(pr.slice(r[0],r[1]+1))}" fill="none" stroke="${RU}" stroke-width=".7"/>`);
+    if(hidden.length){const r=hidden.reduce((a,b)=>b[1]-b[0]>a[1]-a[0]?b:a);if(SS[r[1]]-SS[r[0]]>=60)S.push(pl(PX+3,(Y(PL[r[0]][0])+Y(PL[r[1]][0]))/2,"GREEN CACHÉ",IK,"middle",1.6,600,-90))}
+    if(steep.length){const r=steep.reduce((a,b)=>b[1]-b[0]>a[1]-a[0]?b:a);let e=0;for(let i=r[0];i<=r[1];i++)if(Math.abs(sl[i])>Math.abs(e))e=sl[i];S.push(pl(PX+PWD-1.6,Y(PL[(r[0]+r[1])>>1][0]),mn(e)+" %",RU,"middle",2,700,-90))}
+    S.push(pl(PX+PWD-.5,Math.min(MY+MH-.8,Y(0)+2.4),Math.round(ZP[0])+" m",IK,"end")+pl(PX+PWD-.5,Math.max(MY+2,Y(LS)-1.2),Math.round(zG)+" m",IK,"end"));
+    if(crest)S.push(pl(PX+1.7,Y(PL[iC][0])-.4,"crête",IK,"start",1.55)+pl(PX+1.7,Y(PL[iC][0])+1.6,Math.round(ZP[iC])+" m",IK,"start",1.9,700));
+  }else S.push(pl(PX+PWD/2,MY+MH/2,"pas de relief",GR,"middle",1.6,500,-90));
+  // ----- colonne : green, repères, notes
+  const T2=(x,y,t,sz,w,col,an)=>`<text x="${f(x)}" y="${f(y)}" font-size="${sz||2.05}" font-weight="${w||400}" fill="${col||IK}" text-anchor="${an||"start"}">${t}</text>`,Hd=(t,y)=>`<text x="${CX}" y="${f(y)}" font-size="1.9" font-weight="700" fill="${IK}" letter-spacing=".12">${t}</text><path d="M${CX},${f(y+.8)}h${CW}" stroke="${IK}" stroke-width=".2"/>`;
+  let y=MY;S.push(Hd("GREEN",y+1.4));const gy=y+3.2,gh=38,gq=gp?gp.map(fr):null,inG=p=>gq?pip(p,gq):Math.hypot(p[0]-LS,p[1])<12;
+  const bb=gq?[Math.min(...gq.map(p=>p[0])),Math.max(...gq.map(p=>p[0])),Math.min(...gq.map(p=>p[1])),Math.max(...gq.map(p=>p[1]))]:[LS-12,LS+12,-12,12];
+  const ext=Math.max(bb[3]-bb[2],(bb[1]-bb[0])*CW/gh,30)+12,kg=CW/ext,ga=(bb[0]+bb[1])/2,gc=(bb[2]+bb[3])/2,gx=c=>CX+CW/2+(c-gc)*kg,gY=a=>gy+gh/2-(a-ga)*kg,gm=q=>q.map(p=>[gx(p[1]),gY(p[0])]);
+  const a0=ga-gh/2/kg,a1=ga+gh/2/kg,cA=gc-CW/2/kg,cB=gc+CW/2/kg,gs=(L,at)=>L.filter(x=>dist(cen(x.c),G)<80).map(x=>`<path d="${pth(gm(x.c.map(fr)),1)}" ${at}/>`).join("");
+  S.push(`<clipPath id="g${esc(h)}"><rect x="${CX}" y="${gy}" width="${CW}" height="${gh}" rx="1"/></clipPath><g clip-path="url(#g${esc(h)})"><rect x="${CX}" y="${gy}" width="${CW}" height="${gh}" fill="#eef1e4"/>`+gs(feat.fairway,`fill="#dbe9c0"`)+gs(feat.water,`fill="#a9d3ee" stroke="#4f8fbd" stroke-width=".18"`));
+  S.push(gq?`<path d="${pth(gm(gq),1)}" fill="#a9dba2" stroke="#2f7a3c" stroke-width=".25"/>`:`<circle cx="${f(gx(0))}" cy="${f(gY(LS))}" r="${f(12*kg)}" fill="#a9dba2" fill-opacity=".45" stroke="#2f7a3c" stroke-width=".25" stroke-dasharray=".9 .7"/>`);
+  S.push(gs(feat.bunker,`fill="#f6ecc9" stroke="#8d7a3f" stroke-width=".18"`));
+  if(hasZ){const nc=Math.ceil(cB-cA)+9,na=Math.ceil(a1-a0)+9,Z=new Float64Array(nc*na);for(let j=0;j<na;j++)for(let i=0;i<nc;i++)Z[j*nc+i]=zf(a0-4+j,cA-4+i);
+    const ct=contours(Z,nc,na,.25,(i,j)=>[gx(cA-4+i)*10,gY(a0-4+j)*10]);S.push(`<g transform="scale(.1)" fill="none" stroke="#5a3d1e"><path d="${ct.n}" stroke-opacity=".4" stroke-width=".8"/><path d="${ct.i}" stroke-opacity=".7" stroke-width="1.6"/></g>`);
+    const stp=Math.max(3.5,ext/9.5);
+    for(let a=Math.ceil(a0);a<a1;a+=stp)for(let c=Math.ceil(cA);c<cB;c+=stp){if(!inG([a,c])||!inG([a+1,c])||!inG([a-1,c])||!inG([a,c+1])||!inG([a,c-1]))continue;
+      const da=(zf(a+1.5,c)-zf(a-1.5,c))/3,dc=(zf(a,c+1.5)-zf(a,c-1.5))/3,s=Math.hypot(da,dc)*100;if(!(s>=1))continue;
+      const L=Math.min(3.2,.8+s*.28)/kg,ua=-da/(s/100),uc=-dc/(s/100),x1=gx(c-uc*L/2),y1=gY(a-ua*L/2),x2=gx(c+uc*L/2),y2=gY(a+ua*L/2),g=Math.atan2(y2-y1,x2-x1);
+      S.push(`<path d="M${f(x1)},${f(y1)}L${f(x2)},${f(y2)}M${f(x2-.75*Math.cos(g+.5))},${f(y2-.75*Math.sin(g+.5))}L${f(x2)},${f(y2)}L${f(x2-.75*Math.cos(g-.5))},${f(y2-.75*Math.sin(g-.5))}" fill="none" stroke="${IK}" stroke-width="${s<4?.16:.28}"/>`)}}
+  S.push(`<path d="M${f(gx(0)-.8)},${f(gY(LS))}h1.6M${f(gx(0))},${f(gY(LS)-.8)}v1.6" stroke="${RU}" stroke-width=".25"/></g><rect x="${CX}" y="${gy}" width="${CW}" height="${gh}" rx="1" fill="none" stroke="${IK}" stroke-width=".2"/>`);
+  y=gy+gh+2.7;
+  if(gq){const ap=[LINE[LINE.length-1][0]-LINE[LINE.length-2][0],LINE[LINE.length-1][1]-LINE[LINE.length-2][1]],an_=Math.hypot(ap[0],ap[1]),e=[ap[0]/an_,ap[1]/an_],ray=(dx,dy)=>{let t=0;while(t<70&&pip([LS+dx*(t+.5),dy*(t+.5)],gq))t+=.5;return t};
+    S.push(T2(CX,y,`entrée <tspan font-weight="700">−${Math.round(ray(-e[0],-e[1]))}</tspan> · fond <tspan font-weight="700">+${Math.round(ray(e[0],e[1]))}</tspan> · large ${Math.round(ray(e[1],-e[0])+ray(-e[1],e[0]))} m`))}
+  else S.push(T2(CX,y,"contour du green non tracé",1.85,500,GR));
+  if(hasZ){y+=2.4;S.push(T2(CX,y,"courbes 25 cm · flèches = descente",1.6,400,GR))}
+  const rep=[["longueur",Math.round(LP)+" m",600]];
+  if(hasZ)rep.push(["départ → green",mn(zG-ZP[0])+" m",600]);
+  if(win)rep.push(["fenêtre",Math.round(win[0])+" → "+Math.round(win[1])+" m",700]);
+  if(crest)rep.push(["crête","à "+Math.round(SS[iC])+" m",600]);
+  if(sG&&sG>30)rep.push(["green en vue","dès "+Math.round(sG)+" m",600]);
+  for(const r of steep.slice(0,2))rep.push([sl[r[0]]<0?"forte descente":"forte montée",Math.round(SS[r[0]])+" → "+Math.round(SS[r[1]])+" m",600]);
+  for(const z of haz.slice(0,4))rep.push([z.kind,Math.round(z.d0)+" · "+Math.round(z.d1)+" m",600]);
+  y+=4.6;S.push(Hd("REPÈRES",y));y+=1.3;for(const r of rep.slice(0,10)){y+=2.9;S.push(T2(CX,y,r[0],2.05,r[2]>600?500:400)+T2(CX+CW,y,r[1],2.05,r[2],IK,"end"))}
+  y+=2.4;S.push(T2(CX,y,"distances depuis le départ",1.6,400,GR));
+  y+=5;S.push(Hd("NOTES",y));for(let yy=y+5.2;yy<MY+MH+.1;yy+=5.2)S.push(`<path d="M${CX},${f(yy)}h${CW}" stroke="${IK}" stroke-opacity=".3" stroke-width=".12"/>`);
+  // ----- en-tête et pied
+  const g=C.groups.find(g=>g.ids.includes(h)),num=h.replace(/^\D+/,"")||h,par=o.par?`Par ${o.par} · `:"";
+  const hd=`<rect x="5" y="5" width="10.5" height="10.5" rx="1.6" fill="${IK}"/><text x="10.25" y="13.6" font-family="Barlow Semi Condensed" font-size="${num.length<2?9.4:7.6}" font-weight="700" fill="#fff" text-anchor="middle">${esc(num)}</text>
+    <text x="17.6" y="9.3" font-family="Barlow Semi Condensed" font-size="4.6" font-weight="700" fill="${IK}" letter-spacing=".1">${esc(C.name.toUpperCase())}${g&&g.g?` <tspan font-weight="500">· ${esc(g.g)}</tspan>`:""}</text>
+    <text x="17.6" y="14.2" font-size="2.9" font-weight="600" fill="${IK}">${par}${Math.round(LP)} m${hasZ?" · "+mn(zG-ZP[0])+" m":""}</text>
+    <text x="${PW-5}" y="8.6" font-size="1.9" fill="${GR}" text-anchor="end"><tspan fill="${IK}" font-weight="600">150</tspan> au centre du green · <tspan fill="${RU}" font-weight="600">150</tspan> depuis le départ</text>
+    <text x="${PW-5}" y="11.6" font-size="1.9" fill="${GR}" text-anchor="end">${hasZ?"courbes tous les mètres · ":""}<tspan fill="${RU}" font-weight="600">195·212</tspan> obstacle : entrée · sortie</text>
+    <text x="${PW-5}" y="14.6" font-size="1.9" fill="${GR}" text-anchor="end">ligne ${o.src==="me"?"tracée à la main":"OpenStreetMap"}${gp?"":" · green non tracé"}</text>`;
+  return`<svg class="a6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}" font-family="Barlow">${hd}${S.join("")}<text x="5" y="${PH-3.2}" font-size="1.55" fill="#7a827b">Carnet vierge. ${esc(C.dem?"Relief : "+C.dem.src+". ":"")}Visibilité calculée sur le sol nu, sans les arbres. Contours : OpenStreetMap et tracés.</text></svg>`;
+}
+function renderA6(){
+  const out=[];for(const h of C.groups.flatMap(g=>g.ids)){const s=a6Page(h,st.a6photo!==false);if(s)out.push(s)}
+  $("book").innerHTML=out.length?out.join(""):`<p class="empty">Aucune ligne de trou sur ${esc(C.name)} : trace-les en mode Dessiner avec l'outil « Ligne du trou », du départ jusqu'au green.</p>`;
+}
+
 const INK="#22301f";
 function frameOf(P){   // repère du trou : origine au départ, axe Y vers le green
   const o=P[0],[gx,gy]=local(o,P[P.length-1]),th=Math.atan2(gx,gy),ct=Math.cos(th),sn=Math.sin(th);
@@ -507,7 +637,13 @@ function greenSvg(h){
   },lab);
   return{svg:sc.svg,txt:dims+"Flèches : sens de la descente (bleu sous 2 %, orange 2 à 4 %, rouge au-delà). Courbes tous les 25 cm."};
 }
+function syncBook(){   // A6 = carnet vierge de poche ; A4 = l'ancien carnet avec le plan de jeu. Le format de page d'impression suit le choix.
+  const a6=st.book==="a6";$("bA6").setAttribute("aria-pressed",a6);$("bA4").setAttribute("aria-pressed",!a6);$("a6photo").checked=st.a6photo!==false;$("a6opt").hidden=!a6;$("copyAll").hidden=a6;
+  let e=document.getElementById("pgA6");if(a6&&!e){e=document.createElement("style");e.id="pgA6";e.textContent="@media print{@page{size:105mm 148mm;margin:0}#book{display:block}svg.a6{width:105mm;height:148mm;max-width:none;border:0;border-radius:0;break-after:page}svg.a6:last-child{break-after:auto}}";document.body.append(e)}
+  if(!a6&&e)e.remove();
+}
 function renderBook(){
+  syncBook();if(st.book==="a6")return renderA6();
   const out=[];
   for(const h of C.groups.flatMap(g=>g.ids)){
     const hl=holeLine(h);if(!hl)continue;
@@ -606,6 +742,7 @@ async function copy(btn,text,label){try{await navigator.clipboard.writeText(text
 $("copy").onclick=()=>{const r=planText(pk(),st.hole);copy($("copy"),r?[C.name+" – "+r.title,...r.lines,...r.reps,r.note].filter(Boolean).join("\n"):"","Copier le plan")};
 $("copyAll").onclick=()=>copy($("copyAll"),C.name+"\n\n"+bookText(),"Copier le texte");
 $("print").onclick=()=>{renderBook();window.print()};
+$("bA6").onclick=()=>{st.book="a6";savePref();render()};$("bA4").onclick=()=>{st.book="a4";savePref();render()};$("a6photo").onchange=e=>{st.a6photo=e.target.checked;savePref();render()};
 new ResizeObserver(()=>map.invalidateSize()).observe($("map"));
 let lastW=0;const ro=new ResizeObserver(()=>{const w=$("shots").clientWidth;if(w&&w!==lastW){lastW=w;render()}});ro.observe($("shots"));
 
