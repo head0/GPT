@@ -100,6 +100,13 @@ function rebuildFeat(){
   const hid=new Set((draw&&draw.hide)||[]);
   if(osmRaw){for(const k of KINDS)for(const c of osmRaw[k]||[]){const key=okey(k,c);if(hid.has(key))f.hidden.push({k,c,key});else f[k].push({c,bb:bbOf(c),src:"osm",key})}for(const h in osmRaw.holes||{})f.holes[h]={...osmRaw.holes[h]}}
   if(draw){for(const k of KINDS)for(const t of draw[k]||[])if(!t.open)f[k].push({c:t.c,bb:bbOf(t.c),src:"me",id:t.id});for(const h in draw.holes||{})f.holes[h]={...(f.holes[h]||{}),pts:draw.holes[h].pts,src:"me"}}
+  /* Ligne déduite : un trou qui a ses départs mais pas de ligne tracée en reçoit une, droite, du départ au green visé.
+     Le green visé est le plus proche dans la direction blanc -> jaune (les deux départs donnent le sens du trou). Tracer la ligne du trou la remplace. */
+  for(const h in f.tees){if(f.holes[h]&&f.holes[h].pts)continue;const t=f.tees[h],a=t.y||t.w;if(!a)continue;
+    const dir=t.y&&t.w?local(t.w,t.y):null,dn=dir?Math.hypot(dir[0],dir[1]):0;let best=null,bd=1e9;
+    for(const g of f.green){const c=[g.c.reduce((s,p)=>s+p[0],0)/g.c.length,g.c.reduce((s,p)=>s+p[1],0)/g.c.length],v=local(a,c),D=Math.hypot(v[0],v[1]);
+      if(D<60||D>650||(dn>3&&(v[0]*dir[0]+v[1]*dir[1])/(D*dn)<.5))continue;if(D<bd){bd=D;best=c}}
+    if(best)f.holes[h]={pts:[a,[+best[0].toFixed(6),+best[1].toFixed(6)]],src:"auto"}}
   feat=f;baseBuilt=false;if(map.hasLayer(baseGrp))applyBase();
 }
 const drawAll=()=>ls.get("gp2-draw")||{};
@@ -566,7 +573,7 @@ function a6Page(h,photo){
     <text x="17.6" y="14.2" font-size="2.9" font-weight="600" fill="${IK}">${par}${Math.round(LP)} m${tz[tk]?" "+TEE[tk].n:""}${hasZ?" · "+mn(zG-ZP[0])+" m":""}</text>
     <text x="${PW-5}" y="8.6" font-size="1.9" fill="${GR}" text-anchor="end"><tspan fill="${IK}" font-weight="600">150</tspan> au centre du green · <tspan fill="${RU}" font-weight="600">150</tspan> depuis le départ</text>
     <text x="${PW-5}" y="11.6" font-size="1.9" fill="${GR}" text-anchor="end">${hasZ?"courbes tous les mètres · ":""}<tspan fill="${RU}" font-weight="600">195·212</tspan> obstacle : entrée · sortie</text>
-    <text x="${PW-5}" y="14.6" font-size="1.9" fill="${GR}" text-anchor="end">${tz[tk]?"":"départ "+TEE[tk].n+" non posé · "}${Object.keys(tz).filter(q=>q!==tk&&TEE[q]).map(q=>TEE[q].n+" "+Math.round(LP-seg[0]+dist(tz[q],raw[1]))+" m · ").join("")}ligne ${o.src==="me"?"tracée":"OpenStreetMap"}${gp?"":" · green non tracé"}</text>`;
+    <text x="${PW-5}" y="14.6" font-size="1.9" fill="${GR}" text-anchor="end">${tz[tk]?"":"départ "+TEE[tk].n+" non posé · "}${Object.keys(tz).filter(q=>q!==tk&&TEE[q]).map(q=>TEE[q].n+" "+Math.round(LP-seg[0]+dist(tz[q],raw[1]))+" m · ").join("")}ligne ${o.src==="me"?"tracée":o.src==="auto"?"droite déduite des départs":"OpenStreetMap"}${gp?"":" · green non tracé"}</text>`;
   return`<svg class="a6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}" font-family="Barlow">${hd}${S.join("")}<text x="5" y="${PH-3.2}" font-size="1.55" fill="#7a827b">Carnet vierge. ${esc(C.dem?"Relief : "+C.dem.src+". ":"")}Visibilité calculée sur le sol nu, sans les arbres. Contours : OpenStreetMap et tracés.</text></svg>`;
 }
 function renderA6(){
@@ -651,7 +658,8 @@ function syncBook(){   // A6 = carnet vierge de poche ; A4 = l'ancien carnet ave
   if(!a6&&e)e.remove();
 }
 function renderBook(){
-  syncBook();if(st.book==="a6")return renderA6();
+  syncBook();if(!C)return;   // au démarrage sur l'onglet Carnet, le parcours n'est pas encore chargé
+  if(st.book==="a6")return renderA6();
   const out=[];
   for(const h of C.groups.flatMap(g=>g.ids)){
     const hl=holeLine(h);if(!hl)continue;
