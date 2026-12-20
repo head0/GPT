@@ -708,6 +708,9 @@ $("lBase").onclick=()=>{setMix(mixOf()>0?0:1);savePref();render()};
 // pendant le glissement on ne touche qu'à l'opacité (fluide) ; le reste de l'écran se met à jour au relâchement
 $("lMix").oninput=e=>{setMix(e.target.value/100);applyBase()};
 $("lMix").onchange=()=>{savePref();render()};
+// colonne des calques repliable : en mode Dessiner elle masque une bande de carte où l'on veut tracer
+const syncLay=()=>{document.querySelector(".lay").classList.toggle("min",!!st.layMin);$("lMin").textContent=st.layMin?"Calques":"Masquer";$("lMin").setAttribute("aria-expanded",!st.layMin)};
+$("lMin").onclick=()=>{st.layMin=!st.layMin;savePref();syncLay()};syncLay();
 $("lArcs").onclick=()=>{st.arcs=!st.arcs;savePref();render()};
 $("lDisp").onclick=()=>{st.disp=!st.disp;savePref();render()};
 $("shots").onchange=e=>{const s=e.target.dataset.seg;if(s!=null){plan.pts[+s].c=e.target.value||null;persist()}};
