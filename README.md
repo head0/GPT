@@ -70,4 +70,5 @@ docs/            feuille de route, formats, sources et licences
 
 ## Licence
 
-Le code n'a pas encore de licence : à choisir avant de rendre le dépôt public (MIT est le choix simple). Les données de parcours ont leurs propres licences, voir `docs/DATA.md`.
+- **Code** : sous la licence du fichier `LICENSE` à la racine du dépôt (à ajouter avant le passage en public).
+- **Données de parcours** (`site/c/`) : elles gardent la licence de leur source, à citer. IGN en Licence Ouverte 2.0, Luxembourg en CC0, Wallonie en CC BY 4.0, OpenStreetMap en ODbL. Détail dans `docs/DATA.md`.
