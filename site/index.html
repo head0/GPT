@@ -71,11 +71,19 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
 .leaflet-popup-content{margin:8px 10px}
 .leaflet-popup-content button{min-height:40px;border-radius:8px;border:1px solid #c33;background:#fff;color:#a11;padding:0 12px;cursor:pointer}
 .lay{position:absolute;z-index:500;top:10px;right:10px;display:grid;gap:6px}
-.lay button{min-height:40px;border-radius:10px;border:0;background:#10201ad9;color:#fff;padding:0 12px;cursor:pointer;font-size:14px}
+.lay button{min-height:38px;border-radius:10px;border:0;background:#10201ad9;color:#fff;padding:0 12px;cursor:pointer;font-size:14px}
 .lay button[aria-pressed=true]{background:var(--flag);color:#10201a;font-weight:600}
+.lay button:disabled{opacity:.55}
 .hint{position:absolute;z-index:500;left:10px;right:10px;bottom:10px;background:#10201ae6;color:#fff;border-radius:10px;padding:8px 12px;font-size:15px;pointer-events:none}
 .mode{display:flex;background:var(--deep);padding:6px;gap:6px}
-.mode button{flex:1;min-height:44px;border-radius:9px;border:1px solid #ffffff40;background:none;color:#fff;cursor:pointer;font-size:15px;padding:0 6px}
+.mode button{flex:1;min-height:44px;border-radius:9px;border:1px solid #ffffff40;background:none;color:#fff;cursor:pointer;font-size:14px;line-height:1.15;padding:4px 4px}
+.drawbar{background:var(--deep);color:#fff;padding:0 6px 8px;display:grid;gap:6px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.chips button,.drow button{flex:none;min-height:44px;border-radius:22px;border:1px solid #ffffff40;background:none;color:#fff;padding:0 14px;cursor:pointer;font-size:15px;white-space:nowrap}
+.chips button[aria-pressed=true]{background:#fff;color:var(--deep);border-color:#fff;font-weight:600}
+.chips i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1px solid #0006}
+.drow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
+.drow button{border-radius:9px}
 .mode button[aria-pressed=true]{background:#fff;color:var(--deep);border-color:#fff;font-weight:600}
 .off{background:var(--deep);color:#fff;font-size:14px;padding:0 10px 8px;display:flex;gap:10px;align-items:center;justify-content:space-between}
 .off button{min-height:40px;border-radius:9px;border:1px solid #ffffff40;background:none;color:#fff;padding:0 12px;cursor:pointer;flex:none}
@@ -90,6 +98,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
     <div class="mapwrap">
       <div id="map" aria-label="Carte du trou"></div>
       <div class="lay" role="group" aria-label="Calques">
+        <button id="lBase" aria-pressed="true">Photo</button>
         <button id="lRelief" aria-pressed="false">Relief</button>
         <button id="lSlope" aria-pressed="false">Pentes</button>
         <button id="lArcs" aria-pressed="false">Arcs clubs</button>
@@ -103,9 +112,14 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
         <button data-m="fwd" aria-pressed="true">Départ → green</button>
         <button data-m="rev" aria-pressed="false">Green → départ</button>
         <button data-m="rep" aria-pressed="false">Repère</button>
+        <button data-m="draw" aria-pressed="false">Dessiner</button>
+      </div>
+      <div class="drawbar" id="drawbar" hidden>
+        <div class="chips" id="tools" role="group" aria-label="Outil de dessin"></div>
+        <div class="drow"><button id="dUndo">Annuler</button><button id="dExp">Exporter les tracés</button><span id="dInfo"></span></div>
       </div>
       <div class="off"><span id="offS">Hors ligne : parcours non téléchargé.</span><button id="offB">Télécharger</button></div>
-      <div class="legend" id="legend" hidden><span>Flèches = sens de la descente</span><span><i style="background:#fff"></i>&lt; 3 %</span><span><i style="background:#f5c400"></i>3–6 %</span><span><i style="background:#ff8a3c"></i>6–10 %</span><span><i style="background:#ff4d4d"></i>&gt; 10 %</span></div>
+      <div class="legend" id="legend" hidden><span>Flèches : sens de la descente. Plus longues et plus nettes quand ça penche, en ambre au-delà de 10 %.</span></div>
     </div>
   </div>
 
@@ -182,6 +196,9 @@ details.club{background:var(--card);border:1px solid var(--line);border-radius:1
 details.club summary{display:flex;align-items:baseline;gap:10px;padding:10px 14px;cursor:pointer;min-height:48px;list-style:none}
 details.club summary::-webkit-details-marker{display:none}
 details.club .n{font-weight:600;flex:1}
+.grip{flex:none;width:40px;height:40px;margin:-6px 0 -6px -10px;display:grid;place-items:center;cursor:grab;touch-action:none;color:var(--mut);font-size:22px;user-select:none}
+details.club.drag{opacity:.75;outline:2px solid var(--flag);outline-offset:1px}
+.btn:disabled{opacity:.4}
 details.club .dd{font:700 22px "Barlow Semi Condensed",sans-serif}
 details.club .ds{font-size:13px;color:var(--mut);flex-basis:100%}
 details.club summary{flex-wrap:wrap}
@@ -190,7 +207,7 @@ details.club .body{padding:0 14px 14px;display:grid;gap:10px}
 #clubs{display:grid;gap:8px}
 </style>
     <div class="tab" id="t-sac" hidden>
-      <p class="empty">Une distance par club : celle que tu joues vraiment. Les dispersions dessinent ta zone d'arrivée sur la carte, gauche et droite séparément.</p>
+      <p class="empty">Pour chaque club : le total, le vol et ta dispersion, gauche et droite séparément. Glisse la poignée ≡ pour changer l'ordre.</p>
       <div class="grid2">
         <label class="f">Ajustement du jour (%)<input type="number" id="adj" step="1" min="-20" max="20" inputmode="numeric"></label>
         <label class="f">Swing<select id="hand" class="btn"><option value="R">Droitier</option><option value="L">Gaucher</option></select></label>
@@ -205,14 +222,34 @@ details.club .body{padding:0 14px 14px;display:grid;gap:10px}
     </div>
 
 <style>
-.ch{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:grid;gap:2px}
+.ch{background:#fbf8ee;color:#22301f;border:1px solid #d9d2bd;border-radius:12px;padding:12px 14px;display:grid;gap:8px}
+.ch .hh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:1px solid #d9d2bd;padding-bottom:6px}
+.ch .hh b{font:700 22px "Barlow Semi Condensed",sans-serif}
+.ch .hh span{font-size:14px}
+.ch h4{font:600 15px "Barlow Semi Condensed",sans-serif;margin:8px 0 2px}
+.ch .nt{color:#5a6652;margin:2px 0}
+.ch .l{display:block}
+.hbody{display:grid;gap:10px}
+.hside{display:grid;align-content:start;gap:2px}
+.hsvg{display:block;width:100%;max-width:420px;height:auto;border:1px solid #c9c2ab;border-radius:6px}
+.hside .hsvg{max-width:300px}
+@media(min-width:1200px){.hbody{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media print{
+  @page{size:A4;margin:12mm}
+  header,.mapcol,.tabs,.tools,#t-trou,#t-sac{display:none!important}
+  body{background:#fff}main{display:block;height:auto}#panel{padding:0;overflow:visible}#t-carnet{display:block!important}
+  .ch{break-after:page;break-inside:avoid;border:0;background:#fff;padding:0}.ch:last-child{break-after:auto}
+  .hbody{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8mm}
+  .hbody>div:first-child .hsvg{max-width:none;width:auto;max-height:245mm}
+  .hside .hsvg{max-width:70mm}
+}
 .ch b{font:700 18px "Barlow Semi Condensed",sans-serif}
 .ch .l{font-size:15px}
 .ch .nt{font-size:14px;color:var(--mut)}
 #book{display:grid;gap:8px}
 </style>
     <div class="tab" id="t-carnet" hidden>
-      <div class="tools"><button id="copyAll" class="main">Copier tout le carnet</button></div>
+      <div class="tools"><button id="print" class="main">Imprimer ou PDF</button><button id="copyAll">Copier le texte</button></div>
       <div id="book"></div>
     </div>
   </section>

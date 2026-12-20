@@ -24,14 +24,30 @@ Projet personnel de Hugo : un carnet de parcours de golf (« yardage book ») en
 - `osm.json` : polygones `green`, `bunker`, `water`, `fairway`, `tee` (listes de `[lat, lon]`), `holes` (ligne de jeu par trou, avec `par`), `pins`.
 - `files.json` : liste des fichiers pour le téléchargement hors-ligne (générée par `tools/build_index.py`).
 - `dem` peut être `null` (Bois d'Arlon) : l'app affiche alors les distances à plat.
+- `courses.json > osm` : nombre de contours connus par parcours. Un parcours est « dessiné » quand ses greens (OpenStreetMap + tracés) couvrent au moins 80 % des trous (`isDrawn`) ; il s'ouvre alors en vue dessin.
+
+## Tracés faits à la main
+
+- `site/traces.json` : `{courses: {<clé>: {updated, green: [{id, c}], fairway, bunker, water, tee, tree, holes: {<trou>: {pts}}}}}`. C'est la copie partagée, déposée à la main dans le dépôt par Hugo (lui seul dessine).
+- `localStorage` clé `gp2-draw` : la copie de travail de l'appareil, même forme plus `base` et `dirty`. `initDraw` ne remplace la copie de l'appareil par celle du dépôt que si elle est plus récente et qu'il n'y a rien de non exporté.
+- `rebuildFeat` fusionne OpenStreetMap et tracés dans `feat` ; tout le reste (obstacles sur la ligne, dispersion, carnet, vue dessin) lit `feat` sans distinguer la source.
+- Les tracés OpenStreetMap ne s'effacent pas dans l'app : pour corriger un contour faux, le corriger dans OpenStreetMap puis relancer `tools/add_course.py`.
 
 ## Modèle de calcul (dans `app.js`)
 
 - Distance : approximation plane locale (`local`, `dist`), largement assez précise à l'échelle d'un trou.
 - Distance jouée = distance + dénivelé × `kOf(club)`, avec `kOf = 1 / tan(angle de chute)`. Un bois qui tombe à plat est plus sensible à la pente qu'un wedge.
 - Club conseillé : celui dont la distance (× ajustement du jour) est la plus proche de la distance jouée (`pickClub`).
+- Chaque club a un total `d` (vol + roule) et un vol `cy` ; `cyOf` estime le vol quand il n'est pas saisi. Le total choisit le club, le vol sert aux obstacles à survoler (`scanTxt`).
 - Dispersion : quatre demi-axes par club (`l`, `r`, `s`, `g` = gauche, droite, court, long), dessinés en « ellipse » asymétrique (`dispPoly`).
 - Les distances par défaut du sac (`BAG0`) sont celles de Hugo ; `e: 1` marque une distance estimée à confirmer.
+
+## Carte et carnet
+
+- Panneaux Leaflet : `base` (vue dessin, rendu canvas) sous `relief` (courbes, ombrage, flèches) sous les tracés et marqueurs. La vue dessin retire les tuiles photo.
+- Relief et pentes sont volontairement discrets (Hugo a trouvé la première version « très violente pour les yeux ») : courbes vectorielles fines, ombrage léger, flèches d'une seule couleur. Ne pas remettre d'aplats sombres ni de contours épais.
+- Carnet (`holeSvg`, `greenSvg`, `sceneSvg`) : SVG généré dans un repère tourné, green en haut (`frameOf`). Courbes par « marching squares » (`contours`), formes lissées (`smooth`). L'impression passe par `window.print()` et la feuille `@media print` de `index.html` : une page A4 par trou.
+- Mode Dessiner : événements `pointer*` en phase de capture sur le conteneur de la carte. Un stylet vu une fois (`penSeen`) réserve le dessin au stylet et laisse les doigts à la carte.
 
 ## Vérifier un changement
 
@@ -48,4 +64,6 @@ Teste au minimum : tracer un trou dans les deux sens, changer un club, activer c
 - `[hidden]{display:none!important}` est nécessaire : plusieurs blocs ont un `display` explicite.
 - OpenStreetMap : `tools/add_course.py` découpe la zone en quatre quand l'API refuse une emprise trop dense.
 - Le cache du relief (`/tmp/dem2_...`) ne vaut que pour exactement la même grille.
+- Sur téléphone, un trou orienté est-ouest tient en largeur à un zoom faible (15 à 16) : les calques relief et pentes doivent rester visibles dès le zoom 15.
+- Ne pas nommer `<header>` un bloc à l'intérieur de la page : la règle CSS de l'en-tête s'y appliquerait (le carnet utilise `.hh`).
 - Wallonie : le relief n'est servi que point par point (0,5 s par point). Ne pas relancer `BE_DEM=1` sur un parcours entier.

@@ -9,9 +9,26 @@ Tu traces chaque trou (du départ au green, ou en remontant depuis le green) et 
 - les obstacles sur la ligne (« porter 148 m »), l'entrée et le fond du green ;
 - la pente du sol là où la balle arrive (montée, descente, balle au-dessus ou sous les pieds).
 
-Trois calques aident à lire le terrain : **Relief** (ombrage + courbes de niveau), **Pentes** (flèches de descente) et **Arcs clubs** (jusqu'où porte chaque club, dénivelé compris).
+Sur la carte :
 
-Tout fonctionne **sans serveur** : le sac et les plans restent dans le navigateur. Un parcours peut être téléchargé pour le **hors-ligne**, et « Ma position » affiche la distance GPS au green.
+- **Photo ou dessin.** Les parcours dont les greens sont tracés s'ouvrent en vue dessinée (fairways, greens, bunkers, eau, courbes de niveau). Le bouton **Photo** bascule sur la photo aérienne. Les autres parcours s'ouvrent en photo.
+- **Relief** : courbes de niveau fines sur un ombrage léger. **Pentes** : petites flèches dans le sens de la descente. **Arcs clubs** : jusqu'où porte chaque club, dénivelé compris.
+- **Ma position** : point GPS et distance au green.
+
+Dans **Mon sac**, chaque club a un **total** (vol + roule), un **vol** (carry), une dispersion et un angle de chute. Le total sert à choisir le club, le vol à savoir si un obstacle est survolé.
+
+L'onglet **Carnet** dessine chaque trou au propre, green en haut, avec les cercles de distance, le plan de jeu et un zoom sur le green (pentes, courbes tous les 25 cm). **Imprimer ou PDF** sort une page par trou.
+
+Tout fonctionne **sans serveur** : le sac, les plans et les tracés restent dans le navigateur. Un parcours peut être téléchargé pour le **hors-ligne**.
+
+## Dessiner un parcours
+
+Quand OpenStreetMap ne connaît pas les contours d'un parcours, on les trace soi-même, idéalement sur iPad avec un stylet :
+
+1. Mode **Dessiner**, puis un outil : Green, Fairway, Bunker, Eau, Départ, Arbres ou Ligne du trou.
+2. Faire le tour de la zone d'un seul trait. Le stylet dessine, les doigts déplacent la carte. Sans stylet, le doigt dessine et l'outil **Déplacer** rend la main à la carte.
+3. **Gomme** pour retirer un tracé, **Annuler** pour revenir en arrière.
+4. **Exporter les tracés** télécharge `traces.json`. Déposé dans le dossier `site/` du dépôt (GitHub > Add file > Upload files), il est publié avec le site et tous les appareils récupèrent les contours.
 
 ## Essayer en local
 

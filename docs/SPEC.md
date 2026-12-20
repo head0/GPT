@@ -12,11 +12,18 @@
 
 ## 2. Suite logique, par ordre de valeur
 
-Les trois premiers points forment une chaîne : le carnet PDF propre a besoin de trous dessinés, et les trous dessinés ont besoin de contours (greens, fairways, bunkers), qu'OpenStreetMap ne fournit pas partout.
+### Fait en première version (20 décembre 2026), à éprouver sur iPad et iPhone
 
-1. **Éditeur de parcours.** Tracer au doigt, sur la photo, les contours qui manquent : green, fairway, bunkers, eau, départs, ligne de jeu. Compter 5 à 10 minutes par trou. Stocker ces tracés par parcours dans le navigateur, exportables, au même format que `osm.json` pour que tout le reste de l'app les utilise sans distinction. Deux débouchés à prévoir : les verser dans le dépôt (`site/c/<clé>/local.json`) pour que tout le monde en profite, ou les envoyer vers OpenStreetMap, ce qui est le plus durable.
-2. **Vue dessinée (« plan de parcours » au propre).** Un rendu vectoriel de chaque trou à partir des contours, dans le style d'un carnet de parcours : aplats pour fairway, green, bunkers et eau, courbes de niveau fines tirées du relief, trou orienté départ en bas et green en haut, distances utiles (depuis le départ, jusqu'à l'entrée du green), arcs de distance du joueur. À produire en SVG : c'est net à toute taille et ça s'imprime sans perte. La photo reste disponible comme second fond.
-3. **Sortie PDF, trou par trou.** Une page par trou reprenant la vue dessinée, plus le plan du joueur (coups, clubs, distances jouées), la pente du green et les notes. Le plus simple : une page HTML de mise en page pensée pour l'impression, que le navigateur transforme en PDF (« Imprimer > Enregistrer en PDF »), sans bibliothèque supplémentaire. En attendant la vue dessinée, une première version peut utiliser la photo comme fond.
+- **Éditeur de tracés** (mode Dessiner) : main levée au stylet, gomme, annuler, export `traces.json`.
+- **Vue dessin** sur la carte pour les parcours dont les greens sont connus, avec bascule Photo.
+- **Carnet** : un dessin par trou, zoom sur le green, impression ou PDF une page par trou.
+- **Vol et total** par club.
+
+### À faire ensuite
+
+1. **Retours d'usage de l'éditeur.** Ressenti du stylet, lissage trop ou pas assez fort, reprise d'un contour existant (déplacer des points plutôt que retracer), masquer un contour OpenStreetMap faux.
+2. **Dépôt des tracés sans manipulation.** Aujourd'hui Hugo dépose `traces.json` à la main dans le dépôt. À étudier : une action GitHub qui reçoit le fichier, ou un envoi vers OpenStreetMap.
+3. **Carte orientée dans le sens du trou.** Sur téléphone, un trou est-ouest est affiché petit. Leaflet ne sait pas tourner la carte ; le carnet le fait déjà. Piste : une vue « trou » fondée sur le rendu du carnet, interactive.
 4. **Mode compétition.** Un interrupteur qui masque distance jouée, club conseillé, arcs et pentes pendant le tour (règle 4.3), en gardant distances brutes et repères.
 5. **Vue green.** Relief plus fin autour des greens (1 m, voire 50 cm au Luxembourg), flèches de pente serrées, point haut et point bas.
 6. **Départs.** Plusieurs repères de départ par trou (blancs, jaunes, rouges) au lieu d'un seul point.

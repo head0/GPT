@@ -333,7 +333,8 @@ import fcntl
 lock = open(f"/tmp/courses_{os.getuid()}.lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX)
 courses = json.load(open(cj)) if os.path.exists(cj) else []
 courses = [c for c in courses if c["key"] != key]
-courses.append({"key": key, "name": name, "country": country, "bounds": {"s": S, "w": W, "n": N, "e": E}, "tiles": tiles_meta, "dem": dem_meta, "groups": groups})
+courses.append({"key": key, "name": name, "country": country, "bounds": {"s": S, "w": W, "n": N, "e": E}, "tiles": tiles_meta, "dem": dem_meta, "groups": groups,
+                "osm": {**{k: len(feat[k]) for k in ("green", "fairway", "bunker", "water", "tee")}, "holes": len(feat["holes"])}})
 json.dump(courses, open(cj, "w"), indent=1, ensure_ascii=False)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_index

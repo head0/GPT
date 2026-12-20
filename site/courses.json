@@ -48,7 +48,15 @@
      "18"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 2,
+   "fairway": 2,
+   "bunker": 2,
+   "water": 10,
+   "tee": 4,
+   "holes": 18
+  }
  },
  {
   "key": "preisch",
@@ -118,7 +126,15 @@
      "A9"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 2,
+   "fairway": 1,
+   "bunker": 38,
+   "water": 4,
+   "tee": 0,
+   "holes": 0
+  }
  },
  {
   "key": "kikuoka",
@@ -169,7 +185,15 @@
      "18"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 1,
+   "fairway": 3,
+   "bunker": 85,
+   "water": 10,
+   "tee": 5,
+   "holes": 2
+  }
  },
  {
   "key": "granducal",
@@ -221,7 +245,15 @@
      "18"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 21,
+   "fairway": 25,
+   "bunker": 71,
+   "water": 1,
+   "tee": 46,
+   "holes": 18
+  }
  },
  {
   "key": "belenhaff",
@@ -273,7 +305,15 @@
      "18"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 22,
+   "fairway": 23,
+   "bunker": 55,
+   "water": 4,
+   "tee": 43,
+   "holes": 0
+  }
  },
  {
   "key": "longwy",
@@ -325,7 +365,15 @@
      "18"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 0,
+   "fairway": 0,
+   "bunker": 0,
+   "water": 3,
+   "tee": 0,
+   "holes": 0
+  }
  },
  {
   "key": "clervaux",
@@ -377,7 +425,15 @@
      "18"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 25,
+   "fairway": 26,
+   "bunker": 36,
+   "water": 8,
+   "tee": 77,
+   "holes": 18
+  }
  },
  {
   "key": "reims",
@@ -429,7 +485,15 @@
      "18"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 0,
+   "fairway": 0,
+   "bunker": 0,
+   "water": 4,
+   "tee": 0,
+   "holes": 18
+  }
  },
  {
   "key": "champagne",
@@ -481,7 +545,15 @@
      "18"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 0,
+   "fairway": 0,
+   "bunker": 0,
+   "water": 0,
+   "tee": 0,
+   "holes": 2
+  }
  },
  {
   "key": "arlon",
@@ -537,7 +609,15 @@
      "P9"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 10,
+   "fairway": 4,
+   "bunker": 34,
+   "water": 6,
+   "tee": 102,
+   "holes": 9
+  }
  },
  {
   "key": "salette",
@@ -589,7 +669,15 @@
      "18"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 19,
+   "fairway": 22,
+   "bunker": 45,
+   "water": 4,
+   "tee": 58,
+   "holes": 18
+  }
  },
  {
   "key": "servanes",
@@ -641,7 +729,15 @@
      "18"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 18,
+   "fairway": 0,
+   "bunker": 32,
+   "water": 4,
+   "tee": 20,
+   "holes": 18
+  }
  },
  {
   "key": "manville",
@@ -693,6 +789,14 @@
      "18"
     ]
    }
-  ]
+  ],
+  "osm": {
+   "green": 18,
+   "fairway": 1,
+   "bunker": 51,
+   "water": 2,
+   "tee": 10,
+   "holes": 18
+  }
  }
 ]
