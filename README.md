@@ -1,4 +1,4 @@
-# Plan de parcours
+# Golf planning tool : plan de parcours
 
 Carnet de parcours de golf sur photo aérienne, en web app installable sur téléphone.
 Tu traces chaque trou (du départ au green, ou en remontant depuis le green) et l'app donne, pour chaque coup :

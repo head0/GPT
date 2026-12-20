@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Plan de parcours</title>
+<title>Golf planning tool : plan de parcours</title>
 <meta name="description" content="Carnet de parcours de golf : distances, dénivelé, club conseillé, dispersion et pentes sur photo aérienne. Fonctionne hors ligne.">
 <meta name="theme-color" content="#0f3d2e">
 <link rel="manifest" href="manifest.webmanifest">
@@ -37,6 +37,7 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-vis
 header{background:var(--deep);color:#fff;padding:calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left))}
 .top{display:flex;align-items:center;gap:10px}
 h1{font:600 22px/1.05 "Barlow Semi Condensed",sans-serif;margin:0;flex:1}
+h1 small{display:block;font:500 13px/1.3 Barlow,sans-serif;opacity:.8}
 #course{min-height:44px;border-radius:10px;border:0;background:var(--flag);color:#10201a;font-weight:600;padding:0 12px;font-size:16px}
 .holes{display:flex;gap:6px;overflow-x:auto;padding:10px 0 12px;scrollbar-width:none}
 .holes .g{flex:none;align-self:center;font-size:13px;opacity:.75;padding:0 4px 0 8px;white-space:nowrap}
@@ -46,7 +47,7 @@ h1{font:600 22px/1.05 "Barlow Semi Condensed",sans-serif;margin:0;flex:1}
 </style>
 <header>
   <div class="top">
-    <h1>Plan de parcours</h1>
+    <h1>Golf planning tool<small>Plan de parcours</small></h1>
     <select id="course" aria-label="Parcours"></select>
   </div>
   <div class="holes" id="holes" role="group" aria-label="Trous"></div>
