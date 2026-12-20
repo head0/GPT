@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plan de parcours</title>
+<meta name="description" content="Carnet de parcours de golf : distances, dénivelé, club conseillé, dispersion et pentes sur photo aérienne. Fonctionne hors ligne.">
+<meta name="theme-color" content="#0f3d2e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Parcours">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<style>
+@font-face{font-family:"Barlow";font-weight:400;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:500;font-display:swap;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:600;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:500;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:600;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:700;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-700-normal.woff2) format("woff2")}
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f1,#0c1611);--card:light-dark(#fff,#13231b);--ink:light-dark(#10201a,#e8efe9);--mut:light-dark(#566b60,#93a89b);--line:light-dark(#dbe3dc,#24382d);--deep:#0f3d2e;--flag:#f5c400;--up:light-dark(#b3261e,#ff8a80);--down:light-dark(#1d5fa8,#8ab8ff);--warn:light-dark(#8a5a00,#ffcf66)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,Calibri,system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+.num,.d,.sum h2,.tot b{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-variant-numeric:tabular-nums}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--flag);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--deep);color:#fff;padding:calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left))}
+.top{display:flex;align-items:center;gap:10px}
+h1{font:600 22px/1.05 "Barlow Semi Condensed",sans-serif;margin:0;flex:1}
+#course{min-height:44px;border-radius:10px;border:0;background:var(--flag);color:#10201a;font-weight:600;padding:0 12px;font-size:16px}
+.holes{display:flex;gap:6px;overflow-x:auto;padding:10px 0 12px;scrollbar-width:none}
+.holes .g{flex:none;align-self:center;font-size:13px;opacity:.75;padding:0 4px 0 8px;white-space:nowrap}
+.holes button{flex:none;min-width:44px;height:44px;border-radius:22px;border:1px solid #ffffff40;background:none;color:#fff;cursor:pointer;font:600 17px "Barlow Semi Condensed",sans-serif;padding:0 10px}
+.holes button.has{border-color:var(--flag)}
+.holes button[aria-pressed=true]{background:#fff;color:var(--deep);border-color:#fff}
+</style>
+<header>
+  <div class="top">
+    <h1>Plan de parcours</h1>
+    <select id="course" aria-label="Parcours"></select>
+  </div>
+  <div class="holes" id="holes" role="group" aria-label="Trous"></div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr)}
+.mapcol{display:grid;grid-template-rows:minmax(0,1fr) auto}
+.mapwrap{position:relative}
+#map{height:56vh;min-height:320px;background:#18241c}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) 420px;height:calc(100vh - 116px)}#map{height:100%}#panel{overflow-y:auto}}
+.pin{width:26px;height:26px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px #0008;display:grid;place-items:center;font:700 13px "Barlow Semi Condensed",sans-serif;color:#10201a;background:var(--flag)}
+.pin.tee{background:#fff}.pin.green{background:#2fbf71;color:#fff}
+.rep{width:20px;height:20px;transform:rotate(45deg);background:#fff;border:2px solid #10201a;box-shadow:0 1px 4px #0008;display:grid;place-items:center}
+.rep span{transform:rotate(-45deg);font:700 11px "Barlow Semi Condensed",sans-serif;color:#10201a}
+.lbl{background:#10201ad9;color:#fff;border:0;border-radius:6px;padding:2px 7px;font:600 14px "Barlow Semi Condensed",sans-serif;box-shadow:none;white-space:nowrap}
+.lbl::before{display:none}
+.arc{background:none;border:0;box-shadow:none;color:#fff;font:600 12px "Barlow Semi Condensed",sans-serif;text-shadow:0 0 3px #000,0 0 3px #000;padding:0}
+.arc::before{display:none}
+.leaflet-container{font:inherit}
+.leaflet-popup-content{margin:8px 10px}
+.leaflet-popup-content button{min-height:40px;border-radius:8px;border:1px solid #c33;background:#fff;color:#a11;padding:0 12px;cursor:pointer}
+.lay{position:absolute;z-index:500;top:10px;right:10px;display:grid;gap:6px}
+.lay button{min-height:40px;border-radius:10px;border:0;background:#10201ad9;color:#fff;padding:0 12px;cursor:pointer;font-size:14px}
+.lay button[aria-pressed=true]{background:var(--flag);color:#10201a;font-weight:600}
+.hint{position:absolute;z-index:500;left:10px;right:10px;bottom:10px;background:#10201ae6;color:#fff;border-radius:10px;padding:8px 12px;font-size:15px;pointer-events:none}
+.mode{display:flex;background:var(--deep);padding:6px;gap:6px}
+.mode button{flex:1;min-height:44px;border-radius:9px;border:1px solid #ffffff40;background:none;color:#fff;cursor:pointer;font-size:15px;padding:0 6px}
+.mode button[aria-pressed=true]{background:#fff;color:var(--deep);border-color:#fff;font-weight:600}
+.off{background:var(--deep);color:#fff;font-size:14px;padding:0 10px 8px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.off button{min-height:40px;border-radius:9px;border:1px solid #ffffff40;background:none;color:#fff;padding:0 12px;cursor:pointer;flex:none}
+.gpsdot{width:16px;height:16px;border-radius:50%;background:#2f7cf6;border:3px solid #fff;box-shadow:0 0 0 2px #2f7cf655,0 1px 4px #0008}
+.gps{background:var(--card);border:1px solid var(--line);border-left:4px solid #2f7cf6;border-radius:12px;padding:10px 14px;margin:0;font-size:15px}
+.gps b{font:700 22px "Barlow Semi Condensed",sans-serif}
+.legend{background:var(--deep);color:#fff;font-size:13px;padding:0 10px 8px;display:flex;gap:12px;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:4px;vertical-align:middle}
+</style>
+<main>
+  <div class="mapcol">
+    <div class="mapwrap">
+      <div id="map" aria-label="Carte du trou"></div>
+      <div class="lay" role="group" aria-label="Calques">
+        <button id="lRelief" aria-pressed="false">Relief</button>
+        <button id="lSlope" aria-pressed="false">Pentes</button>
+        <button id="lArcs" aria-pressed="false">Arcs clubs</button>
+        <button id="lDisp" aria-pressed="true">Dispersion</button>
+        <button id="lGps" aria-pressed="false">Ma position</button>
+      </div>
+      <div class="hint" id="hint"></div>
+    </div>
+    <div>
+      <div class="mode" role="group" aria-label="Mode de tracé">
+        <button data-m="fwd" aria-pressed="true">Départ → green</button>
+        <button data-m="rev" aria-pressed="false">Green → départ</button>
+        <button data-m="rep" aria-pressed="false">Repère</button>
+      </div>
+      <div class="off"><span id="offS">Hors ligne : parcours non téléchargé.</span><button id="offB">Télécharger</button></div>
+      <div class="legend" id="legend" hidden><span>Flèches = sens de la descente</span><span><i style="background:#fff"></i>&lt; 3 %</span><span><i style="background:#f5c400"></i>3–6 %</span><span><i style="background:#ff8a3c"></i>6–10 %</span><span><i style="background:#ff4d4d"></i>&gt; 10 %</span></div>
+    </div>
+  </div>
+
+<style>
+#panel{padding:0 16px 28px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5;margin:0 -16px 14px;padding:8px 16px 0}
+.tabs button{flex:1;min-height:44px;border:0;background:none;cursor:pointer;border-bottom:3px solid transparent;font-weight:500;color:var(--mut)}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--flag);font-weight:600}
+.tab{display:grid;gap:14px;align-content:start}
+.sum{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.sum h2{font-weight:700;font-size:34px;line-height:1;margin:0}
+.sum .par{color:var(--mut)}
+.tot{margin-left:auto;text-align:right}
+.tot b{font-weight:700;font-size:26px;line-height:1;display:block}
+.tot span{font-size:13px;color:var(--mut)}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.tools button,.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer}
+.tools .main,.btn.main{background:var(--deep);color:#fff;border-color:var(--deep)}
+#shots,#reps{display:grid;gap:10px}
+.shot{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:6px}
+.shot .row{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.shot .t{font-weight:600}
+.shot .d{margin-left:auto;font-weight:700;font-size:30px;line-height:1}
+.shot .pl{font:600 18px "Barlow Semi Condensed",sans-serif}
+.shot .pl em,.clubrow em{font-style:normal;color:var(--mut);font-weight:500;font-size:15px}
+.clubrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.clubrow select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-weight:600;max-width:100%}
+.up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}
+.lie,.info{font-size:15px;color:var(--mut)}
+.lie b,.info b{color:var(--ink);font-weight:600}
+svg.prof{width:100%;height:64px;display:block}
+.empty{color:var(--mut);font-size:15px;margin:0}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+textarea,input[type=text],input[type=number]{border-radius:10px;border:1px solid var(--line);background:var(--card);padding:10px;font-size:16px;min-height:44px;width:100%}
+textarea{min-height:70px;resize:vertical}
+.foot{font-size:13px;color:var(--mut);margin:0}
+.save{font-size:13px;color:var(--mut);min-height:1.5em}
+.repr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.repr .k{font:700 15px "Barlow Semi Condensed",sans-serif}
+.repr .x{min-width:44px;min-height:44px;border:0;background:none;cursor:pointer;font-size:20px;color:var(--mut)}
+.repr .v{grid-column:1/-1;font-size:15px;color:var(--mut)}
+h3{font:600 18px "Barlow Semi Condensed",sans-serif;margin:6px 0 0}
+</style>
+  <section id="panel">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-t="trou" aria-selected="true">Trou</button>
+      <button role="tab" data-t="sac" aria-selected="false">Mon sac</button>
+      <button role="tab" data-t="carnet" aria-selected="false">Carnet</button>
+    </div>
+
+    <div class="tab" id="t-trou">
+      <p class="gps" id="gpsInfo" hidden></p>
+      <div class="sum">
+        <h2 id="hTitle">Trou</h2><span class="par" id="hPar"></span>
+        <div class="tot"><b id="tot">–</b><span id="totL">longueur jouée</span></div>
+      </div>
+      <div class="tools">
+        <button id="undo">Retirer le dernier point</button>
+        <button id="clear">Tout effacer</button>
+        <button id="osm" hidden>Ligne du parcours</button>
+        <button id="copy" class="main">Copier le plan</button>
+      </div>
+      <div id="shots"></div>
+      <div id="reps"></div>
+      <label class="f">Notes sur le trou<textarea id="note" placeholder="Ex. viser le bord gauche du fairway, ne pas être long"></textarea></label>
+      <div class="save" id="save"></div>
+      <p class="foot" id="src"></p>
+    </div>
+
+<style>
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+details.club{background:var(--card);border:1px solid var(--line);border-radius:12px}
+details.club summary{display:flex;align-items:baseline;gap:10px;padding:10px 14px;cursor:pointer;min-height:48px;list-style:none}
+details.club summary::-webkit-details-marker{display:none}
+details.club .n{font-weight:600;flex:1}
+details.club .dd{font:700 22px "Barlow Semi Condensed",sans-serif}
+details.club .ds{font-size:13px;color:var(--mut);flex-basis:100%}
+details.club summary{flex-wrap:wrap}
+details.club .body{padding:0 14px 14px;display:grid;gap:10px}
+.est{font-size:12px;background:var(--flag);color:#10201a;border-radius:6px;padding:1px 6px;font-weight:600}
+#clubs{display:grid;gap:8px}
+</style>
+    <div class="tab" id="t-sac" hidden>
+      <p class="empty">Une distance par club : celle que tu joues vraiment. Les dispersions dessinent ta zone d'arrivée sur la carte, gauche et droite séparément.</p>
+      <div class="grid2">
+        <label class="f">Ajustement du jour (%)<input type="number" id="adj" step="1" min="-20" max="20" inputmode="numeric"></label>
+        <label class="f">Swing<select id="hand" class="btn"><option value="R">Droitier</option><option value="L">Gaucher</option></select></label>
+      </div>
+      <div id="clubs"></div>
+      <div class="tools"><button id="addClub">Ajouter un club</button></div>
+      <h3>Mes données</h3>
+      <p class="empty">Ton sac et tes plans sont enregistrés sur cet appareil. Exporte-les pour les sauvegarder ou les passer sur un autre appareil.</p>
+      <div class="tools"><button id="exp">Exporter</button><button id="impB">Importer</button><input type="file" id="imp" accept="application/json,.json" hidden></div>
+      <div class="save" id="impS"></div>
+      <p class="foot">Ajustement du jour : −5 % en hiver ou par temps froid, par exemple. Il s'applique à toutes les distances. L'angle de chute règle l'effet du dénivelé : une balle qui tombe à plat (bois, driver) est plus sensible à la pente qu'un wedge qui tombe raide.</p>
+    </div>
+
+<style>
+.ch{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:grid;gap:2px}
+.ch b{font:700 18px "Barlow Semi Condensed",sans-serif}
+.ch .l{font-size:15px}
+.ch .nt{font-size:14px;color:var(--mut)}
+#book{display:grid;gap:8px}
+</style>
+    <div class="tab" id="t-carnet" hidden>
+      <div class="tools"><button id="copyAll" class="main">Copier tout le carnet</button></div>
+      <div id="book"></div>
+    </div>
+  </section>
+</main>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

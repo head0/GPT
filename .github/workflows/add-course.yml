@@ -1,0 +1,69 @@
+# Ajoute un parcours sans ordinateur : onglet Actions > "Ajouter un parcours" > Run workflow.
+# Le script cherche le parcours par son nom dans OpenStreetMap, télécharge photo et relief,
+# puis enregistre le tout dans site/ ; la publication du site se relance toute seule.
+name: Ajouter un parcours
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Nom du parcours tel qu'il est dans OpenStreetMap (ex. Golf de Reims)"
+        required: true
+      country:
+        description: "Pays (source des données)"
+        required: true
+        type: choice
+        options: [fr, lu, be]
+      label:
+        description: "Nom affiché dans l'app (optionnel)"
+        required: false
+      key:
+        description: "Identifiant court, sans espace (optionnel)"
+        required: false
+      osm:
+        description: "Objet OSM si la recherche par nom échoue (ex. relation/19247369)"
+        required: false
+      groups:
+        description: "Sous-parcours Nom:Préfixe:NbTrous séparés par des virgules (optionnel)"
+        required: false
+permissions:
+  contents: write
+  actions: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r tools/requirements.txt
+      - name: Générer le parcours
+        env:
+          NAME: ${{ inputs.name }}
+          COUNTRY: ${{ inputs.country }}
+          LABEL: ${{ inputs.label }}
+          KEY: ${{ inputs.key }}
+          OSM: ${{ inputs.osm }}
+          GROUPS: ${{ inputs.groups }}
+        run: |
+          args=(--name "$NAME" --country "$COUNTRY")
+          [ -n "$LABEL" ] && args+=(--label "$LABEL")
+          [ -n "$KEY" ] && args+=(--key "$KEY")
+          [ -n "$OSM" ] && args+=(--osm "$OSM")
+          [ -n "$GROUPS" ] && args+=(--groups "$GROUPS")
+          python tools/add_course.py "${args[@]}"
+      - name: Enregistrer dans le dépôt
+        env:
+          NAME: ${{ inputs.name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site
+          git commit -m "Ajout du parcours : $NAME"
+          git push
+      # Un push fait par une action ne déclenche pas les autres workflows : on relance la publication à la main.
+      - name: Relancer la publication du site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref "${{ github.ref_name }}" || echo "Lance 'Publier le site' à la main (droit actions:write manquant)."
