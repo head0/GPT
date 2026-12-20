@@ -768,6 +768,17 @@ Promise.all([fetch("courses.json").then(r=>r.json()),TR]).then(([cs,t])=>{
    Stylet (Apple Pencil) : il dessine, les doigts déplacent la carte. Sans stylet : le doigt ou la souris dessinent,
    et l'outil « Déplacer » rend la main à la carte. Le trait est simplifié, puis fermé en polygone (sauf la ligne du trou). */
 let penSeen=false,stroke=null,lastShape=null;
+/* Lissage d'un contour fermé. Le tremblement du stylet fait un à deux mètres : on rééchantillonne le contour tous les mètres,
+   on remplace chaque point par la moyenne de ses voisins sur 7 m (deux passes), puis on allège. Un green de 20 m ne rétrécit que de quelques centimètres. */
+// La largeur du lissage suit le zoom : tracé de loin, un tremblement de quelques pixels vaut plusieurs mètres.
+const smoothW=()=>{const a=map.containerPointToLatLng([0,0]),b=map.containerPointToLatLng([100,0]);return Math.min(40,Math.max(3,24*dist([a.lat,a.lng],[b.lat,b.lng])/100))};
+function smoothC(c,win){
+  if(c.length<4)return c;const o=c[0],P=c.map(p=>local(o,p)),Q0=[];
+  for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])));for(let k=0;k<n;k++)Q0.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}
+  const n=Q0.length,w=Math.min(Math.round((win||7)/2),Math.floor(n/8));if(w<1)return c;let Q=Q0;
+  for(let pass=0;pass<2;pass++)Q=Q.map((_,i)=>{let x=0,y=0;for(let k=-w;k<=w;k++){const q=Q[(i+k+n)%n];x+=q[0];y+=q[1]}return[x/(2*w+1),y/(2*w+1)]});
+  return L.LineUtil.simplify(Q.map(q=>({x:q[0],y:q[1]})),.25).map(q=>{const r=offs(o,q.x,q.y);return[+r[0].toFixed(6),+r[1].toFixed(6)]});
+}
 $("tools").innerHTML=["move","hole","ty","tw","green","fairway","bunker","water","tee","tree","erase"].map(t=>`<button data-t="${t}">${t in KCOL?`<i style="background:${KCOL[t]}"></i>`:""}${KLAB[t]}</button>`).join("");
 $("tools").onclick=e=>{const b=e.target.closest("button");if(b){st.tool=b.dataset.t;savePref();render()}};
 const isShape=()=>st.mode==="draw"&&st.tool!=="move"&&st.tool!=="erase";
@@ -804,14 +815,14 @@ function endStroke(e){
     if(cut>0)px=px.slice(0,cut+1);
     const c=L.LineUtil.simplify(px,2.2).map(toLL);
     // reprise : un trait qui démarre près de la fin du contour précédent (même outil) le prolonge, au lieu de créer un second contour fermé par une corde
-    const pv=lastShape&&!lastShape.closed&&lastShape.k===t.tool&&draw[t.tool].find(x=>x.id===lastShape.id),pe=pv&&map.latLngToContainerPoint(pv.c[pv.c.length-1]);
+    const pv=lastShape&&!lastShape.closed&&lastShape.k===t.tool&&draw[t.tool].find(x=>x.id===lastShape.id),pe=pv&&map.latLngToContainerPoint((lastShape.raw||pv.c)[(lastShape.raw||pv.c).length-1]);
     if(pv&&Math.hypot(pe.x-t.px[0].x,pe.y-t.px[0].y)<34&&c.length>=2){
-      undo.push({op:"ext",k:t.tool,id:pv.id,prev:pv.c.slice()});const a0=map.latLngToContainerPoint(pv.c[0]),all=pv.c.concat(c);let far2=false,cut2=-1;
+      undo.push({op:"ext",k:t.tool,id:pv.id,prev:pv.c.slice()});const base=lastShape.raw||pv.c,a0=map.latLngToContainerPoint(base[0]),all=base.concat(c);let far2=false,cut2=-1;
       all.forEach((q,i)=>{const p=map.latLngToContainerPoint(q),d=Math.hypot(p.x-a0.x,p.y-a0.y);if(d>60)far2=true;else if(far2&&d<18)cut2=i});
-      pv.c=cut2>0?all.slice(0,cut2+1):all;lastShape.closed=cut2>0;
+      const raw=(lastShape.raw||pv.c).concat(c);lastShape.raw=cut2>0?raw.slice(0,raw.length-(all.length-cut2-1)):raw;pv.c=smoothC(lastShape.raw,smoothW());lastShape.closed=cut2>0;
     }else{
       if(c.length<3)return;
-      const it={id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),c};draw[t.tool].push(it);undo.push({op:"add",k:t.tool,id:it.id});lastShape={k:t.tool,id:it.id,closed:cut>0};
+      const it={id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),c:smoothC(c,smoothW())};draw[t.tool].push(it);undo.push({op:"add",k:t.tool,id:it.id});lastShape={k:t.tool,id:it.id,closed:cut>0,raw:c};
     }
   }
   saveDraw();
@@ -822,11 +833,15 @@ $("dUndo").onclick=()=>{
   if(u.op==="add"){const a=draw[u.k],x=a.findIndex(t=>t.id===u.id);if(x>=0)a.splice(x,1)}
   else if(u.op==="del")draw[u.k].push(u.t);
   else if(u.op==="hole"){if(u.prev)draw.holes[u.h]=u.prev;else delete draw.holes[u.h]}
+  else if(u.op==="all"){JSON.parse(u.prev).forEach((a,i)=>{draw[KINDS[i]]=a})}
   else if(u.op==="ext"){const x=draw[u.k].find(q=>q.id===u.id);if(x)x.c=u.prev}
   else if(u.op==="tee"){const c=draw.tees[u.h]||{};if(u.prev)c[u.k]=u.prev;else delete c[u.k];draw.tees[u.h]=c}
   else if(u.op==="hide")draw.hide=draw.hide.filter(x=>x!==u.key);
   else if(u.op==="show")draw.hide.push(u.key);
   saveDraw();
+};
+$("dSmooth").onclick=()=>{   // repasse un lissage sur tous les contours déjà tracés de ce parcours (ceux d'avant le lissage automatique)
+  if(!draw)return;undo.push({op:"all",prev:JSON.stringify(KINDS.map(k=>draw[k]))});for(const k of KINDS)for(const x of draw[k])x.c=smoothC(x.c,smoothW());lastShape=null;saveDraw();
 };
 $("dExp").onclick=()=>{   // traces.json = tous les parcours, à déposer dans site/ du dépôt
   const all=drawAll(),courses={...((TRACES&&TRACES.courses)||{})};

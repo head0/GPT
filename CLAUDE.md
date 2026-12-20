@@ -52,6 +52,7 @@ Projet personnel de Hugo : un carnet de parcours de golf (« yardage book ») en
 - Départs par couleur (`TEE`, outils `ty` et `tw`) : un point par trou et par couleur, posé d'un toucher en mode Dessiner. La ligne du trou donne le chemin ; dans le carnet A6, le départ choisi (`st.tee`) remplace le premier point de la ligne. Sans départ posé, la page part du début de la ligne et le dit.
 - La colonne des calques se replie (`#lMin`, `st.layMin`) pour libérer la carte, surtout en mode Dessiner.
 - Contours en plusieurs traits (`lastShape`, `endStroke`) : un trait qui démarre à moins de 34 px de la fin du contour précédent, avec le même outil, le prolonge. Un trait qui repasse près de son point de départ est coupé à cet endroit. Les deux règles évitent les cordes en travers d'un contour fermé trop tôt ou dépassé.
+- Lissage des contours (`smoothC`) : chaque contour fermé est lissé à la fin du trait (rééchantillonnage au mètre, moyenne glissante sur 7 m, allègement). « Lisser mes tracés » repasse sur les contours existants. La ligne du trou n'est pas lissée.
 - Mode Dessiner : événements `pointer*` en phase de capture sur le conteneur de la carte. Un stylet vu une fois (`penSeen`) réserve le dessin au stylet et laisse les doigts à la carte.
 
 ## Vérifier un changement
