@@ -365,7 +365,7 @@ function render(){
   $("hPar").textContent=o&&o.par?"Par "+o.par:"";
   $("osm").hidden=!o;
   $("hint").hidden=st.mode==="draw"?false:n>=2&&st.mode!=="rep";
-  $("hint").textContent=st.mode==="draw"?(st.tool==="erase"?"Touche un tracé pour l'effacer. Un contour OpenStreetMap (pointillés) est masqué : retouche-le pour le remettre.":st.tool==="move"?"Déplace et zoome la carte, puis reprends un outil.":st.tool==="ty"||st.tool==="tw"?`Touche l'emplacement du départ ${TEE[st.tool[1]].s} du trou affiché.`:st.tool==="hole"?"Trace la ligne de jeu du trou, du départ jusqu'au green.":`Fais le tour ${({green:"du green",fairway:"du fairway",bunker:"du bunker",water:"de l'eau",tee:"du départ",tree:"du massif d'arbres"})[st.tool]} d'un seul trait${penSeen?" au stylet. Les doigts bougent la carte.":"."}`):st.mode==="rep"?"Touche un obstacle ou un point de repère : tu auras sa distance depuis le départ et jusqu'au green.":st.dir==="rev"?(n?"Touche l'endroit d'où tu veux jouer ce coup. Active « Arcs clubs » pour voir d'où chaque club atteint la cible.":"Touche le green, puis remonte vers le départ."):(n?"Touche ta zone de chute, puis le green. Les points se déplacent au doigt.":"Touche la carte pour poser le départ, puis tes zones de chute, puis le green.");
+  $("hint").textContent=st.mode==="draw"?(st.tool==="erase"?"Touche un tracé pour l'effacer. Un contour OpenStreetMap (pointillés) est masqué : retouche-le pour le remettre.":st.tool==="move"?"Déplace et zoome la carte, puis reprends un outil.":st.tool==="ty"||st.tool==="tw"?`Touche l'emplacement du départ ${TEE[st.tool[1]].s} du trou affiché.`:st.tool==="hole"?"Trace la ligne de jeu du trou, du départ jusqu'au green.":`Fais le tour ${({green:"du green",fairway:"du fairway",bunker:"du bunker",water:"de l'eau",tee:"du départ",tree:"du massif d'arbres"})[st.tool]} ${penSeen?" au stylet. Les doigts bougent la carte.":"."} Si tu lèves le stylet, reprends là où tu t'es arrêté : le contour continue.`):st.mode==="rep"?"Touche un obstacle ou un point de repère : tu auras sa distance depuis le départ et jusqu'au green.":st.dir==="rev"?(n?"Touche l'endroit d'où tu veux jouer ce coup. Active « Arcs clubs » pour voir d'où chaque club atteint la cible.":"Touche le green, puis remonte vers le départ."):(n?"Touche ta zone de chute, puis le green. Les points se déplacent au doigt.":"Touche la carte pour poser le départ, puis tes zones de chute, puis le green.");
   const w=$("shots").clientWidth||340;let html="",tot=0,totPl=0;
   for(const s of S){
     tot+=s.d;totPl+=s.pl??s.d;
@@ -767,7 +767,7 @@ Promise.all([fetch("courses.json").then(r=>r.json()),TR]).then(([cs,t])=>{
 /* ---------- mode Dessiner : tracé à main levée ----------
    Stylet (Apple Pencil) : il dessine, les doigts déplacent la carte. Sans stylet : le doigt ou la souris dessinent,
    et l'outil « Déplacer » rend la main à la carte. Le trait est simplifié, puis fermé en polygone (sauf la ligne du trou). */
-let penSeen=false,stroke=null;
+let penSeen=false,stroke=null,lastShape=null;
 $("tools").innerHTML=["move","hole","ty","tw","green","fairway","bunker","water","tee","tree","erase"].map(t=>`<button data-t="${t}">${t in KCOL?`<i style="background:${KCOL[t]}"></i>`:""}${KLAB[t]}</button>`).join("");
 $("tools").onclick=e=>{const b=e.target.closest("button");if(b){st.tool=b.dataset.t;savePref();render()}};
 const isShape=()=>st.mode==="draw"&&st.tool!=="move"&&st.tool!=="erase";
@@ -799,8 +799,20 @@ function endStroke(e){
     const pts=L.LineUtil.simplify(t.px,16).map(toLL);if(pts.length<2)return;
     undo.push({op:"hole",h:st.hole,prev:draw.holes[st.hole]||null});draw.holes[st.hole]={pts};
   }else{
-    const c=L.LineUtil.simplify(t.px,2.2).map(toLL);if(c.length<3)return;
-    const it={id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),c};draw[t.tool].push(it);undo.push({op:"add",k:t.tool,id:it.id});
+    // dépassement : si le trait repasse près de son départ après s'en être éloigné, on coupe ce qui dépasse (sinon la fermeture trace une corde en travers)
+    let px=t.px,far=false,cut=-1;for(let i=1;i<px.length;i++){const d=Math.hypot(px[i].x-px[0].x,px[i].y-px[0].y);if(d>60)far=true;else if(far&&d<18)cut=i}
+    if(cut>0)px=px.slice(0,cut+1);
+    const c=L.LineUtil.simplify(px,2.2).map(toLL);
+    // reprise : un trait qui démarre près de la fin du contour précédent (même outil) le prolonge, au lieu de créer un second contour fermé par une corde
+    const pv=lastShape&&!lastShape.closed&&lastShape.k===t.tool&&draw[t.tool].find(x=>x.id===lastShape.id),pe=pv&&map.latLngToContainerPoint(pv.c[pv.c.length-1]);
+    if(pv&&Math.hypot(pe.x-t.px[0].x,pe.y-t.px[0].y)<34&&c.length>=2){
+      undo.push({op:"ext",k:t.tool,id:pv.id,prev:pv.c.slice()});const a0=map.latLngToContainerPoint(pv.c[0]),all=pv.c.concat(c);let far2=false,cut2=-1;
+      all.forEach((q,i)=>{const p=map.latLngToContainerPoint(q),d=Math.hypot(p.x-a0.x,p.y-a0.y);if(d>60)far2=true;else if(far2&&d<18)cut2=i});
+      pv.c=cut2>0?all.slice(0,cut2+1):all;lastShape.closed=cut2>0;
+    }else{
+      if(c.length<3)return;
+      const it={id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),c};draw[t.tool].push(it);undo.push({op:"add",k:t.tool,id:it.id});lastShape={k:t.tool,id:it.id,closed:cut>0};
+    }
   }
   saveDraw();
 }
@@ -810,6 +822,7 @@ $("dUndo").onclick=()=>{
   if(u.op==="add"){const a=draw[u.k],x=a.findIndex(t=>t.id===u.id);if(x>=0)a.splice(x,1)}
   else if(u.op==="del")draw[u.k].push(u.t);
   else if(u.op==="hole"){if(u.prev)draw.holes[u.h]=u.prev;else delete draw.holes[u.h]}
+  else if(u.op==="ext"){const x=draw[u.k].find(q=>q.id===u.id);if(x)x.c=u.prev}
   else if(u.op==="tee"){const c=draw.tees[u.h]||{};if(u.prev)c[u.k]=u.prev;else delete c[u.k];draw.tees[u.h]=c}
   else if(u.op==="hide")draw.hide=draw.hide.filter(x=>x!==u.key);
   else if(u.op==="show")draw.hide.push(u.key);
