@@ -711,6 +711,9 @@ $("lMix").onchange=()=>{savePref();render()};
 // colonne des calques repliable : en mode Dessiner elle masque une bande de carte où l'on veut tracer
 const syncLay=()=>{document.querySelector(".lay").classList.toggle("min",!!st.layMin);$("lMin").textContent=st.layMin?"Calques":"Masquer";$("lMin").setAttribute("aria-expanded",!st.layMin)};
 $("lMin").onclick=()=>{st.layMin=!st.layMin;savePref();syncLay()};syncLay();
+// plein écran : sur grand écran, le panneau de droite (Trou, Mon sac, Carnet) se masque pour laisser toute la largeur à la carte
+const syncPan=()=>{document.querySelector("main").classList.toggle("full",!!st.panOff);$("lPan").textContent=st.panOff?"Panneau":"Plein écran";$("lPan").setAttribute("aria-pressed",!!st.panOff)};
+$("lPan").onclick=()=>{st.panOff=!st.panOff;savePref();syncPan()};syncPan();
 $("lArcs").onclick=()=>{st.arcs=!st.arcs;savePref();render()};
 $("lDisp").onclick=()=>{st.disp=!st.disp;savePref();render()};
 $("shots").onchange=e=>{const s=e.target.dataset.seg;if(s!=null){plan.pts[+s].c=e.target.value||null;persist()}};
