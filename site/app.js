@@ -75,10 +75,12 @@ function segsOf(pl){
   }
   return out;
 }
+// un coup joué nettement en dessous de la distance pleine du club (petite approche) disperse moins : la dispersion suit la distance, sans descendre sous 40 %
+const dScale=s=>{const D=s.club&&s.club.d*adjF();return D&&s.d<D*.85?Math.max(.4,s.d/D):1};
 function dispPoly(s){
-  const c=s.club;if(!c)return null;
+  const c=s.club;if(!c)return null;const ks=dScale(s);
   const[dx,dy]=local(s.a,s.b),n=Math.hypot(dx,dy)||1,ux=dx/n,uy=dy/n,rx=uy,ry=-ux,out=[];
-  for(let t=0;t<360;t+=10){const ct=Math.cos(t*RAD),sn=Math.sin(t*RAD),lat=ct*(ct>=0?+c.r||0:+c.l||0),al=sn*(sn>=0?+c.g||0:+c.s||0);out.push(offs(s.b,rx*lat+ux*al,ry*lat+uy*al))}
+  for(let t=0;t<360;t+=10){const ct=Math.cos(t*RAD),sn=Math.sin(t*RAD),lat=ks*ct*(ct>=0?+c.r||0:+c.l||0),al=ks*sn*(sn>=0?+c.g||0:+c.s||0);out.push(offs(s.b,rx*lat+ux*al,ry*lat+uy*al))}
   return out;
 }
 
@@ -287,6 +289,7 @@ async function showCourse(){
 const holeName=h=>{const g=C.groups.find(g=>g.ids.includes(h));return g&&g.g?g.g+" "+h.replace(/^\D+/,""):"Trou "+h};
 const osmHole=()=>feat&&feat.holes&&feat.holes[st.hole];
 function openHole(keepView){
+  $("propS").textContent="";   // l'explication d'une proposition ne vaut que pour le trou où elle a été faite
   const p=plans[pk()];
   plan=p?clone({pts:p.pts||[],reps:p.reps||[],note:p.note||""}):{pts:[],reps:[],note:""};
   savePref();render();if(!keepView||!plan.pts.length)frame();
@@ -495,7 +498,8 @@ function contours(z,nx,ny,iv,px){   // courbes de niveau par « marching squares
    Aucun club, aucun plan de jeu : la ligne du trou (tracée ou OpenStreetMap), le relief et les contours.
    Repère de la page : origine au départ, « le long » vers le green, « en travers » positif à droite du joueur. */
 const cen=c=>[c.reduce((a,p)=>a+p[0],0)/c.length,c.reduce((a,p)=>a+p[1],0)/c.length];
-function a6Page(h,photo){
+function a6Page(h,photo,PG){   // PG = plan de jeu du trou : la page devient la page « plan » (fond dessin, coups, dispersion, ce qu'il faut éviter)
+  if(PG)photo=false;
   const o=feat&&feat.holes[h];if(!o||!o.pts||o.pts.length<2)return null;
   const tz0=(feat.tees&&feat.tees[h])||{},tz={},far=[];for(const q in tz0)if(TEE[q]){if(dist(tz0[q],o.pts[0])<TEEMAX)tz[q]=tz0[q];else far.push(q)}   // far = départs posés loin de la ligne : sans doute ceux d'un autre trou
   const tk=st.tee==="w"?"w":"y",raw=tz[tk]?[tz[tk]].concat(o.pts.slice(1)):o.pts,T=raw[0],end=raw[raw.length-1];let gp=null,gd=35;
@@ -560,7 +564,7 @@ function a6Page(h,photo){
   const cs=LINE.map(p=>p[1]),c0=(Math.min(...cs)+Math.max(...cs))/2,X=c=>MX+MW/2+(c-c0)*k,Y=a=>MY+MH-(a+MB)*k,aLo=-MB,aHi=LS+MF,cLo=c0-MW/2/k,cHi=c0+MW/2/k;
   const pth=(q,cl)=>"M"+q.map(p=>f(p[0])+","+f(p[1])).join("L")+(cl?"Z":""),mp=q=>q.map(p=>[X(p[1]),Y(p[0])]),HALO='style="paint-order:stroke;stroke:#fff;stroke-width:.7;stroke-linejoin:round"';
   const near=c=>{const p=fr(c[0]);return p[0]>aLo-150&&p[0]<aHi+150&&Math.abs(p[1]-c0)<250},shp=(L,at)=>L.filter(x=>near(x.c)).map(x=>`<path d="${pth(mp(x.c.map(fr)),1)}" ${at}/>`).join("");
-  const S=[`<clipPath id="m${esc(h)}"><rect x="${MX}" y="${MY}" width="${MW}" height="${MH}" rx="1.2"/></clipPath><g clip-path="url(#m${esc(h)})">`];
+  const S=[`<clipPath id="m${esc(h)}${PG?"p":""}"><rect x="${MX}" y="${MY}" width="${MW}" height="${MH}" rx="1.2"/></clipPath><g clip-path="url(#m${esc(h)}${PG?"p":""})">`];
   if(photo){   // tuiles photo redressées : chaque tuile est posée par une transformation affine calculée sur trois de ses coins
     const lg=Math.log2((C.tiles.size||1024)/256),z=Math.max(C.tiles.min,C.tiles.max-1)-lg,n=2**z,tx=lo=>(lo+180)/360*n,ty=la=>(1-Math.asinh(Math.tan(la*RAD))/Math.PI)/2*n;
     const cr=[un(aLo,cLo),un(aLo,cHi),un(aHi,cLo),un(aHi,cHi)],cl=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -588,14 +592,19 @@ function a6Page(h,photo){
   const lab=(x,y,t,col,an,sz,w)=>`<text x="${f(x)}" y="${f(y)}" font-size="${sz||2.1}" font-weight="${w||600}" fill="${col||IK}" text-anchor="${an||"start"}" ${HALO}>${t}</text>`;
   for(let r=50;r<LS-5;r+=50){const q=[];for(let t=-180;t<=0;t+=2)q.push([LS+r*Math.sin(t*RAD),r*Math.cos(t*RAD)]);S.push(`<path d="${pth(mp(q))}" fill="none" stroke="${IK}" stroke-opacity=".55" stroke-width=".14"/>`);
     const dd=r*r-(cLo+9)*(cLo+9);if(dd>0&&r>50&&LS-Math.sqrt(dd)>aLo+6)S.push(lab(MX+1,Y(LS-Math.sqrt(dd))+.75,r))}
-  for(const r of[100,150,200,250,300]){if(r>LS-35||(r===100&&LS>260)||(r===300&&LS<400))continue;const dd=r*r-(cHi-2)*(cHi-2);if(dd<=0)continue;const q=[];for(let i=0;i<12;i++){const c=cHi-22+i*2;q.push([Math.sqrt(Math.max(0,r*r-c*c)),c])}
+  if(!PG)for(const r of[100,150,200,250,300]){if(r>LS-35||(r===100&&LS>260)||(r===300&&LS<400))continue;const dd=r*r-(cHi-2)*(cHi-2);if(dd<=0)continue;const q=[];for(let i=0;i<12;i++){const c=cHi-22+i*2;q.push([Math.sqrt(Math.max(0,r*r-c*c)),c])}
     S.push(`<path d="${pth(mp(q))}" fill="none" stroke="${RU}" stroke-width=".3"/>`+lab(MX+MW-1,Y(Math.sqrt(dd))-.6,r,RU,"end"))}
   S.push(`<path d="${pth(mp(LINE))}" fill="none" stroke="${IK}" stroke-width=".28" stroke-dasharray="1.1 .8"/>${Object.keys(tz).filter(q=>q!==tk&&TEE[q]).map(q=>{const p=fr(tz[q]);return`<circle cx="${f(X(p[1]))}" cy="${f(Y(p[0]))}" r=".7" fill="${TEE[q].c}" stroke="${IK}" stroke-width=".18"/>`}).join("")}<circle cx="${f(X(0))}" cy="${f(Y(0))}" r=".95" fill="${tz[tk]?TEE[tk].c:"#d9d9d9"}" stroke="${IK}" stroke-width=".3"/>`);
-  for(const z of haz.slice(0,6)){const right=z.c>0,xl=right?X(z.cmax)+.7:X(z.cmin)-.7;if(xl>MX+7&&xl<MX+MW-8)S.push(lab(xl,Y(z.a)+.6,hzT(z),RU,right?"start":"end",1.75))}
+  if(!PG)for(const z of haz.slice(0,6)){const right=z.c>0,xl=right?X(z.cmax)+.7:X(z.cmin)-.7;if(xl>MX+7&&xl<MX+MW-8)S.push(lab(xl,Y(z.a)+.6,hzT(z),RU,right?"start":"end",1.75))}
   const down=steep.filter(r=>sl[r[0]]<0);let win=null;
-  if(sG&&sG>100&&sG<=250&&down.length&&SS[down[0][0]]<300&&SS[down[0][0]]-sG>=15){   // fenêtre : le green est en vue et la forte descente n'a pas commencé
+  if(!PG&&sG&&sG>100&&sG<=250&&down.length&&SS[down[0][0]]<300&&SS[down[0][0]]-sG>=15){   // fenêtre : le green est en vue et la forte descente n'a pas commencé
     const sD=SS[down[0][0]],aV=onLine(sG)[0],aD=onLine(sD)[0],xb=X(Math.max(onLine(sG)[1],onLine(sD)[1])+44),ym=(Y(aD)+Y(aV))/2;win=[sG,sD];
     S.push(`<path d="M${f(xb-1.6)},${f(Y(aD))}h1.6V${f(Y(aV))}h-1.6" fill="none" stroke="${IK}" stroke-width=".4"/><text x="${f(xb+2.3)}" y="${f(ym)}" font-size="1.9" font-weight="700" fill="${IK}" text-anchor="middle" letter-spacing=".1" transform="rotate(-90 ${f(xb+2.3)} ${f(ym)})" ${HALO}>FENÊTRE</text>`)}
+  // plan de jeu : la zone de dispersion de chaque coup, le trajet, le numéro du coup avec club et distance
+  const SG=PG?segsOf(PG):[];
+  for(const sg of SG){const e=dispPoly(sg),A=fr(sg.a),B=fr(sg.b);if(e)S.push(`<path d="${pth(mp(e.map(fr)),1)}" fill="#f5c400" fill-opacity=".26" stroke="#8a6d00" stroke-width=".2" stroke-dasharray=".8 .5"/>`);
+    S.push(`<path d="M${f(X(A[1]))},${f(Y(A[0]))}L${f(X(B[1]))},${f(Y(B[0]))}" fill="none" stroke="${IK}" stroke-width=".45"/>`)}
+  SG.forEach((sg,i)=>{const B=fr(sg.b),x=X(B[1]),yy=Y(B[0]),lf=B[1]>c0;S.push(`<circle cx="${f(x)}" cy="${f(yy)}" r="1.6" fill="${IK}" stroke="#fff" stroke-width=".25"/><text x="${f(x)}" y="${f(yy+.75)}" font-size="2.2" font-weight="700" fill="#fff" text-anchor="middle">${i+1}</text>`+lab(x+(lf?-2.3:2.3),yy+.7,(sg.club?esc(sg.club.n)+" · ":"")+Math.round(sg.d),IK,lf?"end":"start",1.9,700))});
   const na_=[u[1],v[1]],nx=MX+MW-5,ny=MY+MH-5,tx_=na_[1]*2.8,ty_=-na_[0]*2.8,an=Math.atan2(ty_,tx_);
   S.push(`</g><rect x="${MX}" y="${MY}" width="${MW}" height="${MH}" rx="1.2" fill="none" stroke="${IK}" stroke-width=".25"/><path d="M${f(nx-tx_)},${f(ny-ty_)}L${f(nx+tx_)},${f(ny+ty_)}M${f(nx+tx_-1.1*Math.cos(an+.5))},${f(ny+ty_-1.1*Math.sin(an+.5))}L${f(nx+tx_)},${f(ny+ty_)}L${f(nx+tx_-1.1*Math.cos(an-.5))},${f(ny+ty_-1.1*Math.sin(an-.5))}" fill="none" stroke="${IK}" stroke-width=".3"/>`+lab(nx,ny-3.4,"N",IK,"middle",1.7));
   // ----- profil aligné sur le plan
@@ -613,6 +622,21 @@ function a6Page(h,photo){
   }else S.push(pl(PX+PWD/2,MY+MH/2,"pas de relief",GR,"middle",1.6,500,-90));
   // ----- colonne : green, repères, notes
   const T2=(x,y,t,sz,w,col,an)=>`<text x="${f(x)}" y="${f(y)}" font-size="${sz||2.05}" font-weight="${w||400}" fill="${col||IK}" text-anchor="${an||"start"}">${t}</text>`,Hd=(t,y)=>`<text x="${CX}" y="${f(y)}" font-size="1.9" font-weight="700" fill="${IK}" letter-spacing=".12">${t}</text><path d="M${CX},${f(y+.8)}h${CW}" stroke="${IK}" stroke-width=".2"/>`;
+  if(PG){   // ----- colonne de la page plan : un bloc par coup
+    let y=MY;S.push(Hd("PLAN DE JEU",y+1.4));y+=2.6;const gq=gp?gp.map(fr):null;
+    SG.forEach((sg,i)=>{const B=fr(sg.b),onG=gq?pip(B,gq):Math.hypot(B[0]-LS,B[1])<12,av=avoidOf(sg,onG),q=sLine(B),L=[];
+      if(onG){const al=B[0]-LS,ac=B[1],m=Math.hypot(al,ac);L.push(["visée",m<3?"centre du green":Math.abs(ac)>=Math.abs(al)?Math.round(Math.abs(ac))+" m à "+(ac>0?"droite":"gauche")+" du centre":Math.round(Math.abs(al))+" m "+(al>0?"après":"avant")+" le centre"])}
+      else L.push(["visée",q.d<4?"sur la ligne du trou":Math.round(q.d)+" m à "+(q.sg>0?"droite":"gauche")+" de la ligne"]);
+      if(av.avoid)L.push(["éviter",av.avoid,RU]);if(av.miss)L.push(["rater plutôt",av.miss]);
+      y+=4.6;S.push(`<circle cx="${f(CX+1.6)}" cy="${f(y-.95)}" r="1.6" fill="${IK}"/><text x="${f(CX+1.6)}" y="${f(y-.2)}" font-size="2.2" font-weight="700" fill="#fff" text-anchor="middle">${i+1}</text>`+T2(CX+4.4,y,sg.club?esc(sg.club.n):"club ?",2.6,700)+T2(CX+CW,y,Math.round(sg.d)+" m",2.6,700,IK,"end"));
+      for(const l of L){y+=2.75;S.push(T2(CX,y,l[0],1.85,400,GR)+T2(CX+CW,y,l[1],1.85,600,l[2]||IK,"end"))}
+      y+=1.7;S.push(`<path d="M${CX},${f(y)}h${CW}" stroke="${IK}" stroke-opacity=".25" stroke-width=".12"/>`)});
+    const lastB=SG.length?fr(SG[SG.length-1].b):null,home=lastB&&(gq?pip(lastB,gq):Math.hypot(lastB[0]-LS,lastB[1])<12);
+    y+=3;S.push(T2(CX,y,home?`green en ${SG.length} coup${SG.length>1?"s":""}`:"le plan ne va pas jusqu'au green",1.9,600,home?IK:RU));
+    y+=5;S.push(Hd("NOTES",y));const nt=(PG.note||"").trim();let yy=y+5.2;
+    if(nt){const W=[];let cur="";for(const w of nt.split(/\s+/)){if((cur+" "+w).trim().length>34){W.push(cur);cur=w}else cur=(cur+" "+w).trim()}if(cur)W.push(cur);for(const l of W.slice(0,8)){S.push(T2(CX,yy-1,esc(l),1.95,400));yy+=3.1}yy+=2}
+    for(;yy<MY+MH+.1;yy+=5.2)S.push(`<path d="M${CX},${f(yy)}h${CW}" stroke="${IK}" stroke-opacity=".3" stroke-width=".12"/>`);
+  }else{
   let y=MY;S.push(Hd("GREEN",y+1.4));const gy=y+3.2,gh=38,gq=gp?gp.map(fr):null,inG=p=>gq?pip(p,gq):Math.hypot(p[0]-LS,p[1])<12;
   const bb=gq?[Math.min(...gq.map(p=>p[0])),Math.max(...gq.map(p=>p[0])),Math.min(...gq.map(p=>p[1])),Math.max(...gq.map(p=>p[1]))]:[LS-12,LS+12,-12,12];
   const ext=Math.max(bb[3]-bb[2],(bb[1]-bb[0])*CW/gh,30)+12,kg=CW/ext,ga=(bb[0]+bb[1])/2,gc=(bb[2]+bb[3])/2,gx=c=>CX+CW/2+(c-gc)*kg,gY=a=>gy+gh/2-(a-ga)*kg,gm=q=>q.map(p=>[gx(p[1]),gY(p[0])]);
@@ -644,18 +668,20 @@ function a6Page(h,photo){
   y+=4.6;S.push(Hd("REPÈRES",y));y+=1.3;for(const r of rep.slice(0,12)){y+=2.9;S.push(T2(CX,y,r[0],2.05,r[2]>600?500:400)+T2(CX+CW,y,r[1],2.05,r[2],IK,"end"))}
   y+=2.4;S.push(T2(CX,y,lat.length?"étendue · écart à la ligne du trou":"distances depuis le départ",1.6,400,GR));
   y+=5;S.push(Hd("NOTES",y));for(let yy=y+5.2;yy<MY+MH+.1;yy+=5.2)S.push(`<path d="M${CX},${f(yy)}h${CW}" stroke="${IK}" stroke-opacity=".3" stroke-width=".12"/>`);
+  }
   // ----- en-tête et pied
   const g=C.groups.find(g=>g.ids.includes(h)),num=h.replace(/^\D+/,"")||h,par=o.par?`Par ${o.par} · `:"";
   const hd=`<rect x="5" y="5" width="10.5" height="10.5" rx="1.6" fill="${IK}"/><text x="10.25" y="13.6" font-family="Barlow Semi Condensed" font-size="${num.length<2?9.4:7.6}" font-weight="700" fill="#fff" text-anchor="middle">${esc(num)}</text>
     <text x="17.6" y="9.3" font-family="Barlow Semi Condensed" font-size="4.6" font-weight="700" fill="${IK}" letter-spacing=".1">${esc(C.name.toUpperCase())}${g&&g.g?` <tspan font-weight="500">· ${esc(g.g)}</tspan>`:""}</text>
     <text x="17.6" y="14.2" font-size="2.9" font-weight="600" fill="${IK}">${par}${Math.round(LP)} m${tz[tk]?" "+TEE[tk].n:""}${hasZ?" · "+mn(zG-ZP[0])+" m":""}</text>
-    <text x="${PW-5}" y="8.6" font-size="1.9" fill="${GR}" text-anchor="end"><tspan fill="${IK}" font-weight="600">150</tspan> au centre du green · <tspan fill="${RU}" font-weight="600">150</tspan> depuis le départ</text>
-    <text x="${PW-5}" y="11.6" font-size="1.9" fill="${GR}" text-anchor="end">${hasZ?"courbes tous les mètres · ":""}<tspan fill="${RU}" font-weight="600">195·212</tspan> obstacle : entrée · sortie</text>
+    <text x="${PW-5}" y="8.6" font-size="1.9" fill="${GR}" text-anchor="end"><tspan fill="${IK}" font-weight="600">150</tspan> au centre du green${PG?"":` · <tspan fill="${RU}" font-weight="600">150</tspan> depuis le départ`}</text>
+    <text x="${PW-5}" y="11.6" font-size="1.9" fill="${GR}" text-anchor="end">${PG?`<tspan fill="#8a6d00" font-weight="600">zone jaune</tspan> : ta dispersion avec ce club`:`${hasZ?"courbes tous les mètres · ":""}<tspan fill="${RU}" font-weight="600">195·212</tspan> obstacle : entrée · sortie`}</text>
     <text x="${PW-5}" y="14.6" font-size="1.9" fill="${GR}" text-anchor="end">${far.length?"départs loin de la ligne : à vérifier · ":tz[tk]?"":"départ "+TEE[tk].n+" non posé · "}${Object.keys(tz).filter(q=>q!==tk&&TEE[q]).map(q=>TEE[q].n+" "+Math.round(LP-seg[0]+dist(tz[q],raw[1]))+" m · ").join("")}ligne ${o.src==="me"?"tracée":o.src==="auto"?"droite déduite des départs":"OpenStreetMap"}${gp?"":" · green non tracé"}</text>`;
-  return`<svg class="a6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}" font-family="Barlow">${hd}${S.join("")}<text x="5" y="${PH-3.2}" font-size="1.55" fill="#7a827b">Carnet vierge. ${esc(C.dem?"Relief : "+C.dem.src+". ":"")}Visibilité calculée sur le sol nu, sans les arbres. Contours : OpenStreetMap et tracés.</text></svg>`;
+  return`<svg class="a6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}" font-family="Barlow">${hd}${S.join("")}<text x="5" y="${PH-3.2}" font-size="1.55" fill="#7a827b">${PG?"Plan de jeu. Clubs, distances et dispersion : ceux de ton sac. ":"Carnet vierge. "}${esc(C.dem?"Relief : "+C.dem.src+". ":"")}Visibilité calculée sur le sol nu, sans les arbres. Contours : OpenStreetMap et tracés.</text></svg>`;
 }
 function renderA6(){
-  const out=[];for(const h of C.groups.flatMap(g=>g.ids)){const s=a6Page(h,st.a6photo!==false);if(s)out.push(s)}
+  const out=[],wp=st.book==="a6p";   // a6p : deux pages par trou, la carte vierge puis le plan de jeu
+  for(const h of C.groups.flatMap(g=>g.ids)){const s=a6Page(h,st.a6photo!==false);if(!s)continue;out.push(s);const p=wp&&plans[C.key+"_"+h];if(p&&p.pts&&p.pts.length>1)out.push(a6Page(h,false,p))}
   $("book").innerHTML=out.length?out.join(""):`<p class="empty">Aucune ligne de trou sur ${esc(C.name)} : trace-les en mode Dessiner avec l'outil « Ligne du trou », du départ jusqu'au green.</p>`;
 }
 
@@ -733,13 +759,13 @@ function greenSvg(h){
   return{svg:sc.svg,txt:dims+"Flèches : sens de la descente (bleu sous 2 %, orange 2 à 4 %, rouge au-delà). Courbes tous les 25 cm."};
 }
 function syncBook(){   // A6 = carnet vierge de poche ; A4 = l'ancien carnet avec le plan de jeu. Le format de page d'impression suit le choix.
-  const a6=st.book==="a6";$("bA6").setAttribute("aria-pressed",a6);$("bA4").setAttribute("aria-pressed",!a6);$("a6photo").checked=st.a6photo!==false;$("a6opt").hidden=!a6;$("a6teeL").hidden=!a6;$("a6tee").value=st.tee==="w"?"w":"y";$("copyAll").hidden=a6;
+  const a6=st.book==="a6"||st.book==="a6p";$("bA6").setAttribute("aria-pressed",st.book==="a6");$("bA6p").setAttribute("aria-pressed",st.book==="a6p");$("bA4").setAttribute("aria-pressed",!a6);$("propAllW").hidden=st.book!=="a6p";$("a6photo").checked=st.a6photo!==false;$("a6opt").hidden=!a6;$("a6teeL").hidden=!a6;$("a6tee").value=st.tee==="w"?"w":"y";$("copyAll").hidden=a6;
   let e=document.getElementById("pgA6");if(a6&&!e){e=document.createElement("style");e.id="pgA6";e.textContent="@media print{@page{size:105mm 148mm;margin:0}#book{display:block}svg.a6{width:105mm;height:148mm;max-width:none;border:0;border-radius:0;break-after:page}svg.a6:last-child{break-after:auto}}";document.body.append(e)}
   if(!a6&&e)e.remove();
 }
 function renderBook(){
   syncBook();if(!C)return;   // au démarrage sur l'onglet Carnet, le parcours n'est pas encore chargé
-  if(st.book==="a6")return renderA6();
+  if(st.book==="a6"||st.book==="a6p")return renderA6();
   const out=[];
   for(const h of C.groups.flatMap(g=>g.ids)){
     const hl=holeLine(h);if(!hl)continue;
@@ -848,7 +874,7 @@ async function copy(btn,text,label){try{await navigator.clipboard.writeText(text
 $("copy").onclick=()=>{const r=planText(pk(),st.hole);copy($("copy"),r?[C.name+" – "+r.title,...r.lines,...r.reps,r.note].filter(Boolean).join("\n"):"","Copier le plan")};
 $("copyAll").onclick=()=>copy($("copyAll"),C.name+"\n\n"+bookText(),"Copier le texte");
 $("print").onclick=()=>{renderBook();window.print()};
-$("bA6").onclick=()=>{st.book="a6";savePref();render()};$("bA4").onclick=()=>{st.book="a4";savePref();render()};$("a6photo").onchange=e=>{st.a6photo=e.target.checked;savePref();render()};$("a6tee").onchange=e=>{st.tee=e.target.value;savePref();render()};
+$("bA6").onclick=()=>{st.book="a6";savePref();render()};$("bA6p").onclick=()=>{st.book="a6p";savePref();render()};$("bA4").onclick=()=>{st.book="a4";savePref();render()};$("a6photo").onchange=e=>{st.a6photo=e.target.checked;savePref();render()};$("a6tee").onchange=e=>{st.tee=e.target.value;savePref();render()};
 new ResizeObserver(()=>map.invalidateSize()).observe($("map"));
 let lastW=0;const ro=new ResizeObserver(()=>{const w=$("shots").clientWidth;if(w&&w!==lastW){lastW=w;render()}});ro.observe($("shots"));
 
@@ -1015,6 +1041,135 @@ $("lGps").onclick=()=>{
     gpsInfo();
   },e=>gpsStop(e.code===1?"Position refusée : autorise la localisation pour ce site dans les réglages.":"Position introuvable pour l'instant."),{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
 };
+
+/* ---------- plan proposé ----------
+   L'app propose un plan de jeu, Hugo le corrige. Le principe, en mots :
+   - pour chaque coup, on essaie chaque club du sac et plusieurs visées (sur la ligne du trou, un peu à gauche, un peu à droite) ;
+   - on pose la dispersion du club sur la cible et on regarde où finit la balle : fairway, rough, bunker, arbres, pénalité, hors-limites ;
+   - chaque terrain coûte en moyenne une fraction de coup (PEN) ; on ajoute un petit malus si la balle s'arrête dans une forte pente ou sans vue sur le green ;
+   - on garde l'enchaînement de coups qui coûte le moins jusqu'au trou, en comptant ce que vaut ce qu'il reste à jouer.
+   L'app ne connaît que ce qui est tracé : un bois non tracé n'est pour elle que « loin du fairway ». */
+const PEN={ob:2,pen:1.1,tree:.6,bunker:.45,far:.7,mid:.35,rough:.15,fw:0,green:0};          // coût moyen, en coups, de finir là sur un coup de placement
+const AFTER={green:2,fw:2.5,rough:2.7,mid:2.9,bunker:3,far:3.2,tree:3.3,pen:3.7,ob:4.3};    // coups restants en moyenne après une attaque de green qui finit là
+const FARG=.004;   // une attaque de green coûte aussi par sa longueur : même sur le green, on finit plus loin du trou avec un fer 5 qu'avec un wedge (0,4 coup par 100 m)
+const WNAME={ob:"hors-limites",pen:"pénalité",tree:"arbres",bunker:"bunker",far:"loin du fairway",mid:"rough épais",rough:"rough"};
+const SNAME={g:"à gauche",d:"à droite",c:"court",l:"long"};
+const teeOnly=c=>c.id==="dr"||/driver/i.test(c.n);   // le driver ne se joue que sur un tee : jamais proposé depuis le fairway
+const obsFrom=a=>feat.ob.filter(f=>inBB(a,f.bb,.006)).map(f=>({ob:!linOf(f).k,q:f.c.map(z=>local(a,z))}));   // lignes de piquets vues depuis le point de frappe
+function whereIs(p,a,obs){
+  // hors-limites et lignes de pénalité : une ligne ne dit pas quel côté est dehors, on compte les traversées depuis le point de frappe (impair = dehors)
+  const w=local(a,p);let nO=0,nP=0;
+  for(const o of obs)for(let i=1;i<o.q.length;i++)if(segX([0,0],w,o.q[i-1],o.q[i])!=null){if(o.ob)nO++;else nP++}
+  if(nO%2)return"ob";if(nP%2)return"pen";
+  const inK=k=>feat[k].some(f=>inBB(p,f.bb,0)&&pip(p,f.c));
+  if(inK("water")||inK("pr")||inK("py"))return"pen";
+  if(inK("green"))return"green";if(inK("bunker"))return"bunker";if(inK("tree"))return"tree";if(inK("fairway"))return"fw";
+  // hors fairway : plus on s'en éloigne, plus c'est cher (rien n'est tracé là : bois, hautes herbes, autre trou)
+  let m=1e9;for(const k of["fairway","green"])for(const f of feat[k]){if(!inBB(p,f.bb,.0006))continue;const q=f.c.map(z=>local(p,z));
+    for(let i=0;i<q.length;i++){const A=q[i],B=q[(i+1)%q.length],ex=B[0]-A[0],ey=B[1]-A[1],t=Math.max(0,Math.min(1,-(A[0]*ex+A[1]*ey)/((ex*ex+ey*ey)||1)));m=Math.min(m,Math.hypot(A[0]+ex*t,A[1]+ey*t))}}
+  return m<=20?"rough":m<=40?"mid":"far";
+}
+/* Où finit la balle : part de la dispersion par terrain, au total (sh) et par côté (side : g, d, c, l). fine = plus de points, pour le plan retenu. */
+function spread(s,fine){
+  const c=s.club,[dx,dy]=local(s.a,s.b),n=Math.hypot(dx,dy)||1,ux=dx/n,uy=dy/n,rx=uy,ry=-ux,obs=s.obs||(s.obs=obsFrom(s.a)),sh={},side={g:{},d:{},c:{},l:{}},ks=dScale(s);let W=0;
+  const add=(p,w,sd)=>{const k=whereIs(p,s.a,obs);sh[k]=(sh[k]||0)+w;W+=w;if(sd){side[sd][k]=(side[sd][k]||0)+w;side[sd]._=(side[sd]._||0)+w}};
+  add(s.b,1.5);
+  for(const[fr,w]of fine?[[.3,1.2],[.55,1.1],[.8,.8],[1,.4]]:[[.45,1.2],[.9,.7]])for(let t=0;t<360;t+=fine?20:45){const ct=Math.cos(t*RAD),sn=Math.sin(t*RAD),lat=ks*fr*ct*(ct>=0?+c.r||0:+c.l||0),al=ks*fr*sn*(sn>=0?+c.g||0:+c.s||0);
+    add(offs(s.b,rx*lat+ux*al,ry*lat+uy*al),w,Math.abs(ct)>=Math.abs(sn)-1e-9?(ct>0?"d":"g"):(sn>0?"l":"c"))}
+  for(const k in sh)sh[k]/=W;
+  // la balle vole jusqu'au « vol » du club puis roule : si elle retombe dans une pénalité ou un bunker, elle y reste
+  const cp=offs(s.a,ux*n*cyOf(c)/c.d,uy*n*cyOf(c)/c.d),ck=whereIs(cp,s.a,obs);
+  return{sh,side,carry:ck==="pen"||ck==="ob"||ck==="bunker"?ck:null};
+}
+const costOf=(sp,T)=>{let v=0;for(const k in sp.sh)v+=sp.sh[k]*T[k];return v};
+function sees(a,b){   // voit-on le drapeau depuis a ? (sol nu, yeux à 1,65 m, drapeau à 2 m)
+  const za=elev(...a),zb=elev(...b);if(za==null||zb==null)return true;const d=dist(a,b),n=Math.max(2,Math.round(d/8));
+  for(let i=1;i<n;i++){const t=i/n,z=elev(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);if(z!=null&&z>za+1.65+(zb+2-za-1.65)*t)return false}return true;
+}
+const lieOf=p=>{const g=grad(p,5);if(!g)return 0;const s=Math.hypot(g[0],g[1])*100;return s>=14?.5:s>=10?.3:s>=7?.12:0};   // jouer le coup suivant dans une forte pente coûte : un demi-coup au-delà de 14 %
+/* Ce qu'il faut éviter sur un coup, et où rater : le côté de la dispersion qui coûte le plus, celui qui coûte le moins. */
+function avoidOf(s,onGreen){
+  if(!feat||!s.club)return{};const sp=spread(s,true),T=onGreen?AFTER:PEN,base=onGreen?2:0,c={};
+  // par côté : v = coût moyen de rater de ce côté ; hv = la part due à un vrai danger (le simple rough n'en est pas un)
+  for(const sd in sp.side){const o=sp.side[sd];if(!o._)continue;let v=0,hv=0,top=null,tv=0;for(const k in o){if(k==="_")continue;const x=o[k]/o._*(T[k]-base);v+=x;if(WNAME[k]&&k!=="rough"){hv+=x;if(x>tv){tv=x;top=k}}}c[sd]={v,hv,top}}
+  const ks=Object.keys(c);if(!ks.length)return{};const worst=ks.reduce((a,b)=>c[b].hv>c[a].hv?b:a),best=ks.reduce((a,b)=>c[b].v<c[a].v?b:a),out={sp};
+  if(c[worst].hv>=.08&&c[worst].top)out.avoid=SNAME[worst]+" ("+WNAME[c[worst].top]+")";
+  if(out.avoid&&best!==worst&&c[worst].v-c[best].v>=.1)out.miss=SNAME[best];
+  return out;
+}
+function proposePlan(h){
+  const o=feat&&feat.holes[h];if(!o||!o.pts||o.pts.length<2)return null;const cl=usable();if(!cl.length)return null;
+  const tz=(feat.tees&&feat.tees[h])||{},tk=st.tee==="w"?"w":"y",tee=tz[tk]&&dist(tz[tk],o.pts[0])<TEEMAX?tz[tk]:o.pts[0];
+  // chemin du trou : du départ au centre du green
+  let gp=null,gd=35;const end=o.pts[o.pts.length-1];for(const f of feat.green){const d=dist(cen(f.c),end);if(d<gd){gd=d;gp=f.c}}
+  const G=gp?cen(gp):end,path=[tee].concat(o.pts.slice(1,-1),[G]),acc=[0];for(let i=1;i<path.length;i++)acc.push(acc[i-1]+dist(path[i-1],path[i]));
+  const LT=acc[acc.length-1];if(LT<40)return null;
+  const at=(s,off)=>{s=Math.max(0,Math.min(LT,s));let i=1;while(i<path.length-1&&acc[i]<s)i++;const a=path[i-1],[dx,dy]=local(a,path[i]),n=Math.hypot(dx,dy)||1,t=s-acc[i-1];return offs(a,dx/n*t+dy/n*(off||0),dy/n*t-dx/n*(off||0))};   // off > 0 = à droite de la ligne
+  const sOf=p=>{let bs=0,bd=1e9;for(let s=0;s<=LT;s+=4){const d=dist(p,at(s));if(d<bd){bd=d;bs=s}}return bs};
+  const zG=elev(...G);
+  // cibles sur le green : le centre, et quatre points à mi-chemin du bord (gauche, droite, avant, fond) s'ils sont sur le green
+  const aims=p=>{const out=[G];if(!gp)return out;const[dx,dy]=local(p,G),n=Math.hypot(dx,dy)||1,ux=dx/n,uy=dy/n;
+    for(const[la,al]of[[-1,0],[1,0],[0,-1],[0,1]]){let r=0;for(let t=2;t<40;t+=2){if(!pip(offs(G,(uy*la+ux*al)*t,(-ux*la+uy*al)*t),gp))break;r=t}if(r>=6)out.push(offs(G,(uy*la+ux*al)*r*.5,(-ux*la+uy*al)*r*.5))}return out};
+  const shot=(a,b,c,obs)=>({a,b,club:c,d:dist(a,b),obs});
+  const approach=(p,all,obs)=>{   // meilleure attaque du green depuis p, ou null si aucun club n'y arrive
+    const zp=elev(...p);let best=null;obs=obs||obsFrom(p);
+    for(const b of all?aims(p):[G]){const d=dist(p,b),dh=zp!=null&&zG!=null?zG-zp:null;let e=null;for(const c of cl){if(p!==tee&&teeOnly(c))continue;const x=pickClub(d,dh,c.id);if(!e||Math.abs(x.diff)<Math.abs(e.diff))e=x}
+      if(!e||!e.club||e.D<(e.pl==null?d:e.pl)-8)continue;
+      const s=shot(p,b,e.club,obs),sp=spread(s,all),v=1+costOf(sp,AFTER)+(sp.carry?PEN[sp.carry]*.6:0)+FARG*d;if(!best||v<best.cost)best={cost:v,shots:[s]}}
+    return best};
+  // cible d'un coup de placement : le point de la ligne du trou que ce club atteint, dénivelé compris
+  const target=(p,s0,c,off)=>{const D=c.d*adjF(),zp=elev(...p);let s=s0+D,q=null;for(let i=0;i<3;i++){q=at(s,off);const zq=elev(...q),pl=dist(p,q)+(zp!=null&&zq!=null?(zq-zp)*kOf(c):0);s+=D-pl}
+    return s>=LT-12||s<=s0+20?null:{q:at(s,off),s}};
+  const maxLay=LT<230?1:LT<560?2:3;   // coups de placement permis avant l'attaque du green
+  function best(p,s0,depth){
+    const obs=obsFrom(p);let out=approach(p,false,obs);
+    if(depth<maxLay)for(const c of cl){if(teeOnly(c)||c.d*adjF()<Math.max(60,(LT-s0)*.3))continue;   // un coup trop court pour ce qu'il reste n'est pas un placement
+      for(const off of depth?[0]:[-16,-8,0,8,16]){const t=target(p,s0,c,off);if(!t)continue;
+        const s=shot(p,t.q,c,obs),sp=spread(s,false),v=1+costOf(sp,PEN)+(sp.carry?PEN[sp.carry]*.6:0)+lieOf(t.q)+(dist(t.q,G)>60&&!sees(t.q,G)?.12:0);
+        if(out&&v+3.1>=out.cost)continue;   // même suivi d'une attaque parfaite (un coup et deux putts), ce placement ne ferait pas mieux
+        const r=best(t.q,t.s,depth+1);if(!r)continue;if(!out||v+r.cost<out.cost)out={cost:v+r.cost,shots:[s].concat(r.shots)}}}
+    if(!out&&depth>=maxLay)out={cost:3.3+.0095*dist(p,G),shots:[]};   // green hors de portée après les placements permis : estimation, sans coups
+    return out}
+  // par premier club : ce que coûterait le trou en partant avec lui (pour expliquer le choix)
+  /* Choix du premier coup. Le calcul donne souvent des écarts minuscules entre deux clubs : plutôt que de laisser le hasard trancher,
+     on applique des règles lisibles, qui sont celles de Hugo (bois 5 = club sans question, driver seulement quand il n'y a pas de risque) :
+     - à moins de 0,05 coup d'écart, on garde le club le plus long hors driver ;
+     - le driver (réglage « prudent ») ne sort que si sa dispersion ne touche presque rien d'autre que du fairway ou du rough proche,
+       et s'il fait gagner au moins 0,1 coup. « libre » : dès qu'il fait mieux. « jamais » : jamais. */
+  const pol=st.drv||"safe",obs0=obsFrom(tee),byClub={},lieS=s=>{const[dx,dy]=local(s.a,s.b),n=Math.hypot(dx,dy)||1,c=s.club;return(lieOf(s.b)+lieOf(offs(s.b,-dx/n*(+c.s||0)*.5,-dy/n*(+c.s||0)*.5))+lieOf(offs(s.b,dx/n*(+c.g||0)*.5,dy/n*(+c.g||0)*.5)))/3};
+  const direct=approach(tee,true,obs0);let drvSp=null;
+  for(const c of cl){if(c.d*adjF()<Math.max(60,LT*.3))continue;for(const off of[-16,-8,0,8,16]){const t=target(tee,0,c,off);if(!t)continue;
+    const s=shot(tee,t.q,c,obs0),sp=spread(s,true),v=1+costOf(sp,PEN)+(sp.carry?PEN[sp.carry]*.6:0)+lieS(s)+(dist(t.q,G)>60&&!sees(t.q,G)?.12:0),r=best(t.q,t.s,1);if(!r||!r.shots.length)continue;
+    const tot=v+r.cost;if(!byClub[c.id]||tot<byClub[c.id].cost)byClub[c.id]={cost:tot,shots:[s].concat(r.shots),sp,c}}}
+  const lay=Object.values(byClub).filter(x=>!teeOnly(x.c)),dr=Object.values(byClub).find(x=>teeOnly(x.c));let plan=null,drvNote="";
+  if(lay.length){const m=Math.min(...lay.map(x=>x.cost));plan=lay.filter(x=>x.cost<=m+.05).sort((a,b)=>b.c.d-a.c.d)[0]}
+  if(dr){const sh=dr.sp.sh,pen=(sh.ob||0)+(sh.pen||0),wild=(sh.mid||0)+(sh.far||0)+(sh.tree||0)+(sh.bunker||0),gain=plan?plan.cost-dr.cost:1,pc=x=>Math.round(x*100)+" %";
+    if(pol==="never")drvNote="Driver laissé dans le sac (réglage « jamais »).";
+    else if(pol==="safe"&&pen>.03)drvNote=`Pas de driver : environ ${pc(pen)} de ses balles finiraient en pénalité ou hors-limites.`;
+    else if(pol==="safe"&&wild>.1)drvNote=`Pas de driver : ${pc(wild)} de sa dispersion sort du fairway et du rough proche (bunker, arbres ou loin du trou).`;
+    else if(gain<(pol==="safe"?.1:.001))drvNote=gain>0?`Pas de driver : il ne ferait gagner que ${gain.toFixed(2).replace(".",",")} coup en moyenne, pas assez pour le risque.`:`Pas de driver : il ne rapporte rien ici (arrivée dans la pente ou coup suivant moins bon).`;
+    else{plan=dr;drvNote=`Driver : sa dispersion reste sur le fairway ou le rough proche, et il fait gagner environ ${gain.toFixed(1).replace(".",",")} coup.`}}
+  if(direct&&(!plan||direct.cost<=plan.cost+.05)){plan=direct;drvNote=""}   // le green est à portée du départ : on l'attaque
+  if(!plan||!plan.shots.length)return null;
+  // dernier coup : on reprend l'attaque avec toutes les cibles possibles sur le green
+  const S=plan.shots,la=S[S.length-1],fin=approach(la.a,true);if(fin)S[S.length-1]=fin.shots[0];
+  // explication du premier coup : le club plus long écarté, et pourquoi
+  const why=drvNote&&S.length>1?[drvNote]:[];
+  return{pts:[{la:tee[0],lo:tee[1],c:null}].concat(S.map(s=>({la:s.b[0],lo:s.b[1],c:s.club.id}))),cost:plan.cost,why};
+}
+
+/* Bouton « Proposer un plan » (onglet Trou) : remplace le plan du trou par la proposition, après confirmation s'il y en a déjà un. */
+$("drv").value=st.drv||"safe";$("drv").onchange=e=>{st.drv=e.target.value;savePref()};
+$("prop").onclick=()=>{const b=$("prop");
+  if(plan.pts.length>1&&!b.dataset.arm){b.dataset.arm=1;b.textContent="Confirmer : remplacer mon plan";setTimeout(()=>{delete b.dataset.arm;b.textContent="Proposer un plan"},4000);return}
+  delete b.dataset.arm;b.textContent="Proposer un plan";const r=proposePlan(st.hole);
+  if(!r){$("propS").textContent=osmHole()?"Pas de proposition possible : vérifie le sac (distances) et la ligne du trou.":"Trace d'abord la ligne du trou en mode Dessiner.";return}
+  plan.pts=r.pts;persist();frame();
+  $("propS").textContent=`Plan proposé depuis les départs ${TEE[st.tee==="w"?"w":"y"].n} : ${r.pts.length-1} coup${r.pts.length>2?"s":""} jusqu'au green. ${r.why.join(" ")} Déplace les points sur la carte pour corriger.`};
+/* Carnet : proposer un plan pour chaque trou qui n'en a pas. Les plans déjà faits ne sont pas touchés. */
+$("propAll").onclick=()=>{let n=0,k=0;for(const hh of C.groups.flatMap(g=>g.ids)){const key=C.key+"_"+hh,p=plans[key];if(p&&p.pts&&p.pts.length>1)continue;const r=proposePlan(hh);if(!r){if(feat.holes[hh])k++;continue}
+    plans[key]={pts:r.pts,reps:(p&&p.reps)||[],note:(p&&p.note)||"",updated:Date.now()};n++}
+  ls.set("gp2-plans",plans);$("propAllS").textContent=n?`${n} plan${n>1?"s":""} proposé${n>1?"s":""}.${k?` ${k} trou${k>1?"s":""} sans proposition.`:""} Corrige-les trou par trou dans l'onglet Trou.`:"Tous les trous tracés ont déjà un plan.";openHole(true)};
 
 /* ---------- export / import des données ---------- */
 $("exp").onclick=()=>{

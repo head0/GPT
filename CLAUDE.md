@@ -42,6 +42,19 @@ Projet personnel de Hugo : un carnet de parcours de golf (« yardage book ») en
 - Dispersion : quatre demi-axes par club (`l`, `r`, `s`, `g` = gauche, droite, court, long), dessinés en « ellipse » asymétrique (`dispPoly`).
 - Les distances par défaut du sac (`BAG0`) sont celles de Hugo ; `e: 1` marque une distance estimée à confirmer.
 
+## Plan proposé (`proposePlan`, dans `app.js`)
+
+Hugo a choisi : l'app propose, il corrige (les points du plan se déplacent sur la carte). Le principe, à garder explicable en mots :
+
+- Pour chaque coup, on essaie chaque club et plusieurs visées (sur la ligne du trou, 8 ou 16 m à gauche ou à droite pour le départ). La cible d'un club est le point de la ligne du trou qu'il atteint, dénivelé compris (`target`).
+- `spread` pose la dispersion du club sur la cible et répartit les balles par terrain (`whereIs`) : fairway, green, rough (à 20 m d'un fairway), rough épais (40 m), loin, bunker, arbres, pénalité, hors-limites. Les lignes de piquets se lisent par parité depuis le point de frappe.
+- Coûts en fractions de coup : `PEN` pour un coup de placement, `AFTER` pour une attaque de green (coups restants selon où l'on finit), plus `FARG` par mètre d'attaque, un malus de pente à l'arrivée (`lieOf`) et un malus sans vue sur le green (`sees`).
+- `best` cherche l'enchaînement le moins cher : un ou deux placements puis l'attaque (`maxLay`). Le driver ne se joue que du départ (`teeOnly`).
+- Le premier coup suit des règles lisibles plutôt que des écarts de centièmes : à 0,05 coup près on garde le club le plus long hors driver ; le driver (réglage `st.drv`, « prudent » par défaut) ne sort que si sa dispersion reste sur fairway ou rough proche et s'il gagne au moins 0,1 coup. C'est la règle de jeu de Hugo (bois 5 = club sans question).
+- L'app ne connaît que ce qui est tracé : un bois non tracé n'est que « loin du fairway ». Les coûts sont des ordres de grandeur, pas des statistiques mesurées.
+- `avoidOf` sert au carnet pour tout plan, proposé ou posé à la main : le côté où un vrai danger pèse le plus (« éviter »), et le côté le moins cher (« rater plutôt »).
+- `dScale` : un coup joué nettement sous la distance pleine du club disperse moins (petites approches).
+
 ## Carte et carnet
 
 - Panneaux Leaflet : `base` (vue dessin, rendu canvas) sous `relief` (courbes, ombrage, flèches) sous les tracés et marqueurs.
@@ -49,6 +62,7 @@ Projet personnel de Hugo : un carnet de parcours de golf (« yardage book ») en
 - Relief et pentes sont volontairement discrets (Hugo a trouvé la première version « très violente pour les yeux ») : courbes vectorielles fines, ombrage léger, flèches d'une seule couleur. Ne pas remettre d'aplats sombres ni de contours épais.
 - Carnet (`holeSvg`, `greenSvg`, `sceneSvg`) : SVG généré dans un repère tourné, green en haut (`frameOf`). Courbes par « marching squares » (`contours`), formes lissées (`smooth`). L'impression passe par `window.print()` et la feuille `@media print` de `index.html` : une page A4 par trou.
 - Carnet vierge A6 (`a6Page`, `renderA6`, `syncBook`) : une page de poche 105 × 148 mm par trou, tirée du seul terrain (ligne du trou de `feat.holes`, relief, contours). Aucun club ni plan de jeu : Hugo trace d'abord, imprime le carnet vierge, prépare son plan, et le carnet avec plan viendra ensuite. Repère de la page : origine au départ, « le long » vers le green, « en travers » positif à droite. Les tuiles photo sont posées dans le SVG par une transformation affine. Le format d'impression A6 est injecté par `syncBook` dans une feuille `#pgA6` placée en fin de `<body>` (la feuille principale est dans le corps de page : une règle `@page` mise dans `<head>` serait écrasée).
+- Carnet + plan A6 (`st.book === "a6p"`) : deux pages par trou, la carte vierge puis la page plan (`a6Page(h, false, plan)`) : fond dessin, trajet, zone de dispersion en jaune, club et distance par coup, visée, « éviter », « rater plutôt », notes du trou. Un trou sans plan n'a que sa carte.
 - Départs par couleur (`TEE`, outils `ty` et `tw`) : un point par trou et par couleur, posé d'un toucher en mode Dessiner. La ligne du trou donne le chemin ; dans le carnet A6, le départ choisi (`st.tee`) remplace le premier point de la ligne. Sans départ posé, la page part du début de la ligne et le dit.
 - La colonne des calques se replie (`#lMin`, `st.layMin`) et, sur grand écran, le panneau de droite se masque (`#lPan`, `st.panOff`, classe `full` sur `main`) pour laisser toute la place à la carte en mode Dessiner. La règle est limitée à l'écran : à l'impression le panneau reste présent, sinon le carnet sortirait vide.
 - Contours ouverts (`endStroke`, `closeShape`, `closeAll`) : un contour tracé porte `open: true` tant que le trait n'est pas revenu à moins de 24 px de son point de départ. Lever le stylet ne ferme rien ; un trait qui démarre à moins de 60 px de la fin (point orange) prolonge le contour, un trait commencé ailleurs le ferme et en ouvre un autre. « Fermer le contour » et l'export ferment ce qui reste ouvert. `rebuildFeat` ignore les contours ouverts. Raison : sur l'iPad, le contour se fermait tout seul par une corde dès que le trait s'interrompait.

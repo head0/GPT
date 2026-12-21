@@ -211,11 +211,14 @@ h3{font:600 18px "Barlow Semi Condensed",sans-serif;margin:6px 0 0}
         <div class="tot"><b id="tot">–</b><span id="totL">longueur jouée</span></div>
       </div>
       <div class="tools">
+        <button id="prop">Proposer un plan</button>
         <button id="undo">Retirer le dernier point</button>
         <button id="clear">Tout effacer</button>
         <button id="osm" hidden>Ligne du parcours</button>
         <button id="copy" class="main">Copier le plan</button>
       </div>
+      <label class="ck">Driver dans les propositions <select id="drv"><option value="safe">prudent : fairway large seulement</option><option value="free">libre : dès qu'il rapporte</option><option value="never">jamais</option></select></label>
+      <p class="foot" id="propS"></p>
       <div id="shots"></div>
       <div id="reps"></div>
       <label class="f">Notes sur le trou<textarea id="note" placeholder="Ex. viser le bord gauche du fairway, ne pas être long"></textarea></label>
@@ -270,7 +273,7 @@ details.club .body{padding:0 14px 14px;display:grid;gap:10px}
 @media(min-width:1200px){.hbody{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media print{
   @page{size:A4;margin:12mm}
-  header,.mapcol,.tabs,.tools,#t-trou,#t-sac{display:none!important}
+  header,.mapcol,.tabs,.tools,#t-trou,#t-sac,#propAllW{display:none!important}
   body{background:#fff}main{display:block;height:auto}#panel{padding:0;overflow:visible}#t-carnet{display:block!important}
   .ch{break-after:page;break-inside:avoid;border:0;background:#fff;padding:0}.ch:last-child{break-after:auto}
   .hbody{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8mm}
@@ -286,7 +289,8 @@ svg.a6{display:block;width:100%;max-width:440px;height:auto;background:#fff;bord
 .ck{display:flex;align-items:center;gap:6px;min-height:44px;font-size:15px}
 </style>
     <div class="tab" id="t-carnet" hidden>
-      <div class="tools"><button id="bA6" aria-pressed="false">Carnet vierge A6</button><button id="bA4" aria-pressed="true">Plan de jeu A4</button><label id="a6opt" class="ck" hidden><input type="checkbox" id="a6photo" checked> Fond photo</label><label id="a6teeL" class="ck" hidden>Départs <select id="a6tee"><option value="y">Jaunes</option><option value="w">Blancs</option></select></label></div>
+      <div class="tools"><button id="bA6" aria-pressed="false">Carnet vierge A6</button><button id="bA6p" aria-pressed="false">Carnet + plan A6</button><button id="bA4" aria-pressed="true">Plan de jeu A4</button><label id="a6opt" class="ck" hidden><input type="checkbox" id="a6photo" checked> Fond photo</label><label id="a6teeL" class="ck" hidden>Départs <select id="a6tee"><option value="y">Jaunes</option><option value="w">Blancs</option></select></label></div>
+      <div id="propAllW" hidden><div class="tools"><button id="propAll">Proposer un plan pour les trous sans plan</button></div><p class="foot" id="propAllS">Deux pages par trou : la carte vierge, puis le plan de jeu. Un trou sans plan n'a que sa carte.</p></div>
       <div class="tools"><button id="print" class="main">Imprimer ou PDF</button><button id="copyAll">Copier le texte</button></div>
       <div id="book"></div>
     </div>
