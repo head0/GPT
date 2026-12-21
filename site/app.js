@@ -94,6 +94,7 @@ const segX=(a,b,c,d)=>{const r=[b[0]-a[0],b[1]-a[1]],q=[d[0]-c[0],d[1]-c[1]],den
    Pour le rouge et le jaune on trace la ligne et tout ce qui est au-delà est en zone à pénalité : inutile d'inventer le fond de la zone. */
 const LIN={ob:{k:"",s:"OB",c:"#ffffff",al:"hors-limites",n:"Hors-limites"},lr:{k:"r",s:"rouge",c:"#e5372b",al:"pénalité rouge",n:"Ligne rouge (pénalité)"},ly:{k:"y",s:"jaune",c:"#f2c200",al:"pénalité jaune",n:"Ligne jaune (pénalité)"}};
 const linOf=f=>f.k==="r"?LIN.lr:f.k==="y"?LIN.ly:LIN.ob;
+const TEEMAX=80;   // au-delà de cette distance du début de la ligne, un départ est tenu pour étranger au trou
 const loneTree=f=>f.src==="me",soloTree=f=>f.src==="me"&&treeSize(f)<30,treeSize=f=>dist([f.bb[0],f.bb[1]],[f.bb[2],f.bb[3]]);
 const KCOL={fairway:"#9be36f",tree:"#1f5a2c",water:"#58b0ff",bunker:"#ffe9a3",green:"#35e08a",tee:"#ffffff",hole:"#f5c400",ty:"#f2c200",tw:"#ffffff",pr:"#ff4a3d",py:"#ffd21f",ob:"#ffffff",lr:"#ff4a3d",ly:"#ffd21f"};
 const KLAB={move:"Déplacer",green:"Green",fairway:"Fairway",bunker:"Bunker",water:"Eau",tee:"Contour départ",tree:"Arbres",hole:"Ligne du trou",erase:"Gomme",ty:"Départ jaune",tw:"Départ blanc",pr:"Zone rouge",py:"Zone jaune",ob:"Hors-limites",lr:"Ligne rouge",ly:"Ligne jaune"};
@@ -109,6 +110,13 @@ function rebuildFeat(){
   const hid=new Set((draw&&draw.hide)||[]);
   if(osmRaw){for(const k of KINDS)for(const c of osmRaw[k]||[]){const key=okey(k,c);if(hid.has(key))f.hidden.push({k,c,key});else f[k].push({c,bb:bbOf(c),src:"osm",key})}for(const h in osmRaw.holes||{})f.holes[h]={...osmRaw.holes[h]}}
   if(draw){for(const k of KINDS)for(const t of draw[k]||[])if(!t.open)f[k].push({c:t.c,bb:bbOf(t.c),src:"me",id:t.id});for(const h in draw.holes||{})f.holes[h]={...(f.holes[h]||{}),pts:draw.holes[h].pts,src:"me"}}
+  /* Sens de la ligne du trou : elle doit aller du départ au green, mais rien n'empêche de la tracer en partant du green.
+     On la remet dans le bon sens : son bout le plus proche du départ posé devient le début ; sans départ, le bout posé sur un green devient la fin.
+     Sans ça, le carnet remplaçait le « premier point » (en fait le green) par le départ et la page disparaissait. */
+  for(const h in f.holes){const o=f.holes[h],P=o.pts;if(!P||P.length<2)continue;const t=f.tees[h],a=t&&(t.y||t.w),gd=p=>f.green.reduce((m,g)=>Math.min(m,dist(cen(g.c),p)),1e9);
+    // un départ à plus de 80 m des deux bouts n'est pas celui de ce trou (posé avec le mauvais trou sélectionné) : on ne s'y fie pas
+    const ok=a&&Math.min(dist(a,P[0]),dist(a,P[P.length-1]))<TEEMAX;
+    if(ok?dist(a,P[P.length-1])<dist(a,P[0]):gd(P[0])<35&&gd(P[P.length-1])>=35)f.holes[h]={...o,pts:P.slice().reverse()}}
   /* Ligne déduite : un trou qui a ses départs mais pas de ligne tracée en reçoit une, droite, du départ au green visé.
      Le green visé est le plus proche dans la direction blanc -> jaune (les deux départs donnent le sens du trou). Tracer la ligne du trou la remplace. */
   for(const h in f.tees){if(f.holes[h]&&f.holes[h].pts)continue;const t=f.tees[h],a=t.y||t.w;if(!a)continue;
@@ -489,7 +497,8 @@ function contours(z,nx,ny,iv,px){   // courbes de niveau par « marching squares
 const cen=c=>[c.reduce((a,p)=>a+p[0],0)/c.length,c.reduce((a,p)=>a+p[1],0)/c.length];
 function a6Page(h,photo){
   const o=feat&&feat.holes[h];if(!o||!o.pts||o.pts.length<2)return null;
-  const tz=(feat.tees&&feat.tees[h])||{},tk=st.tee==="w"?"w":"y",raw=tz[tk]?[tz[tk]].concat(o.pts.slice(1)):o.pts,T=raw[0],end=raw[raw.length-1];let gp=null,gd=35;
+  const tz0=(feat.tees&&feat.tees[h])||{},tz={},far=[];for(const q in tz0)if(TEE[q]){if(dist(tz0[q],o.pts[0])<TEEMAX)tz[q]=tz0[q];else far.push(q)}   // far = départs posés loin de la ligne : sans doute ceux d'un autre trou
+  const tk=st.tee==="w"?"w":"y",raw=tz[tk]?[tz[tk]].concat(o.pts.slice(1)):o.pts,T=raw[0],end=raw[raw.length-1];let gp=null,gd=35;
   for(const f of feat.green){const d=dist(cen(f.c),end);if(d<gd){gd=d;gp=f.c}}
   const G=gp?cen(gp):end,uv=local(T,G),LS=Math.hypot(uv[0],uv[1]);if(LS<30)return null;
   const u=[uv[0]/LS,uv[1]/LS],v=[u[1],-u[0]];
@@ -642,7 +651,7 @@ function a6Page(h,photo){
     <text x="17.6" y="14.2" font-size="2.9" font-weight="600" fill="${IK}">${par}${Math.round(LP)} m${tz[tk]?" "+TEE[tk].n:""}${hasZ?" · "+mn(zG-ZP[0])+" m":""}</text>
     <text x="${PW-5}" y="8.6" font-size="1.9" fill="${GR}" text-anchor="end"><tspan fill="${IK}" font-weight="600">150</tspan> au centre du green · <tspan fill="${RU}" font-weight="600">150</tspan> depuis le départ</text>
     <text x="${PW-5}" y="11.6" font-size="1.9" fill="${GR}" text-anchor="end">${hasZ?"courbes tous les mètres · ":""}<tspan fill="${RU}" font-weight="600">195·212</tspan> obstacle : entrée · sortie</text>
-    <text x="${PW-5}" y="14.6" font-size="1.9" fill="${GR}" text-anchor="end">${tz[tk]?"":"départ "+TEE[tk].n+" non posé · "}${Object.keys(tz).filter(q=>q!==tk&&TEE[q]).map(q=>TEE[q].n+" "+Math.round(LP-seg[0]+dist(tz[q],raw[1]))+" m · ").join("")}ligne ${o.src==="me"?"tracée":o.src==="auto"?"droite déduite des départs":"OpenStreetMap"}${gp?"":" · green non tracé"}</text>`;
+    <text x="${PW-5}" y="14.6" font-size="1.9" fill="${GR}" text-anchor="end">${far.length?"départs loin de la ligne : à vérifier · ":tz[tk]?"":"départ "+TEE[tk].n+" non posé · "}${Object.keys(tz).filter(q=>q!==tk&&TEE[q]).map(q=>TEE[q].n+" "+Math.round(LP-seg[0]+dist(tz[q],raw[1]))+" m · ").join("")}ligne ${o.src==="me"?"tracée":o.src==="auto"?"droite déduite des départs":"OpenStreetMap"}${gp?"":" · green non tracé"}</text>`;
   return`<svg class="a6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}" font-family="Barlow">${hd}${S.join("")}<text x="5" y="${PH-3.2}" font-size="1.55" fill="#7a827b">Carnet vierge. ${esc(C.dem?"Relief : "+C.dem.src+". ":"")}Visibilité calculée sur le sol nu, sans les arbres. Contours : OpenStreetMap et tracés.</text></svg>`;
 }
 function renderA6(){
