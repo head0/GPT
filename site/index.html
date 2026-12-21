@@ -217,7 +217,7 @@ h3{font:600 18px "Barlow Semi Condensed",sans-serif;margin:6px 0 0}
         <button id="osm" hidden>Ligne du parcours</button>
         <button id="copy" class="main">Copier le plan</button>
       </div>
-      <label class="ck">Driver dans les propositions <select id="drv"><option value="safe">prudent : fairway large seulement</option><option value="free">libre : dès qu'il rapporte</option><option value="never">jamais</option></select></label>
+      <label class="ck">Driver dans les propositions <select id="drv"><option value="never">jamais</option><option value="safe">prudent : arrivée dégagée seulement</option><option value="free">libre : dès qu'il rapporte</option></select></label>
       <p class="foot" id="propS"></p>
       <div id="shots"></div>
       <div id="reps"></div>
@@ -244,7 +244,9 @@ details.club .body{padding:0 14px 14px;display:grid;gap:10px}
 #clubs{display:grid;gap:8px}
 </style>
     <div class="tab" id="t-sac" hidden>
-      <p class="empty">Pour chaque club : le total, le vol et ta dispersion, gauche et droite séparément. Glisse la poignée ≡ pour changer l'ordre.</p>
+      <p class="empty">Pour chaque club : le total et le vol. Glisse la poignée ≡ pour changer l'ordre.</p>
+      <label class="ck"><input type="checkbox" id="useDisp"> Tenir compte de ma dispersion</label>
+      <p class="foot">Décochée, l'app ne raisonne qu'en distances. À cocher quand tu auras tes vrais chiffres (Toptracer, Trackman) : la dispersion de chaque club se règle alors ici, et revient sur la carte, dans le plan proposé et dans le carnet.</p>
       <div class="grid2">
         <label class="f">Ajustement du jour (%)<input type="number" id="adj" step="1" min="-20" max="20" inputmode="numeric"></label>
         <label class="f">Swing<select id="hand" class="btn"><option value="R">Droitier</option><option value="L">Gaucher</option></select></label>
