@@ -91,6 +91,31 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
 .drow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
 .drow button{border-radius:9px}
 .mode button[aria-pressed=true]{background:#fff;color:var(--deep);border-color:#fff;font-weight:600}
+.hstep{display:none}.hint{transition:opacity .5s}.hint.gone{opacity:0}#dQuit{display:none}
+/* Mode Dessiner = la carte prend tout l'écran. Hugo dessine sur iPad dans un navigateur dont les barres mangent déjà la hauteur :
+   en-tête, onglets et barres du bas disparaissent, les outils flottent par-dessus la carte (colonne à gauche, actions en haut).
+   Écran seulement : à l'impression le panneau doit rester, sinon le carnet sort vide. */
+@media screen{
+  body.drawing{overflow:hidden}
+  body.drawing header,body.drawing .mode,body.drawing .off,body.drawing .legend,body.drawing #panel,body.drawing #lPan,body.drawing #lArcs,body.drawing #lDisp,body.drawing #lGps,body.drawing #dInfo,body.drawing .leaflet-control-zoom{display:none!important}
+  body.drawing main{display:block;height:auto}
+  body.drawing .mapcol{position:fixed;inset:0;z-index:900;display:block;background:#18241c}
+  body.drawing .mapwrap,body.drawing #map{height:100vh;height:100dvh}
+  body.drawing .drawbar{display:block;padding:0;background:none}
+  body.drawing .drow{position:fixed;z-index:950;top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));right:128px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;pointer-events:none}
+  body.drawing .drow>*{pointer-events:auto;flex:none}
+  body.drawing .drow button{min-height:40px;border:0;background:#10201ae6;font-size:14px;padding:0 12px}
+  body.drawing #dQuit{display:block;background:var(--flag);color:#10201a;font-weight:600}
+  body.drawing #dExp.dirty{box-shadow:inset 0 0 0 2px #ff7a1a}
+  body.drawing .hstep{display:flex;align-items:center;gap:2px;background:#10201ae6;border-radius:9px;color:#fff}
+  body.drawing .hstep button{background:none;min-width:40px;padding:0;font-size:22px;line-height:1}
+  body.drawing .hstep b{font:600 16px "Barlow Semi Condensed",sans-serif;min-width:30px;text-align:center}
+  body.drawing #tools{position:fixed;z-index:950;left:calc(8px + env(safe-area-inset-left));top:calc(56px + env(safe-area-inset-top));max-height:calc(100dvh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom));flex-direction:column;gap:3px;overflow-y:auto;overflow-x:hidden}
+  body.drawing #tools button{min-height:34px;border:0;border-radius:9px;background:#10201ad9;font-size:14px;padding:0 10px;text-align:left}
+  body.drawing #tools button[aria-pressed=true]{background:#fff;color:var(--deep)}
+  body.drawing .hint{left:150px;right:128px;bottom:calc(8px + env(safe-area-inset-bottom));font-size:14px}
+  @media(max-width:600px){body.drawing .hint{left:8px;right:8px}}
+}
 .off{background:var(--deep);color:#fff;font-size:14px;padding:0 10px 8px;display:flex;gap:10px;align-items:center;justify-content:space-between}
 .off button{min-height:40px;border-radius:9px;border:1px solid #ffffff40;background:none;color:#fff;padding:0 12px;cursor:pointer;flex:none}
 .gpsdot{width:16px;height:16px;border-radius:50%;background:#2f7cf6;border:3px solid #fff;box-shadow:0 0 0 2px #2f7cf655,0 1px 4px #0008}
@@ -125,7 +150,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
       </div>
       <div class="drawbar" id="drawbar" hidden>
         <div class="chips" id="tools" role="group" aria-label="Outil de dessin"></div>
-        <div class="drow"><button id="dUndo">Annuler</button><button id="dClose" hidden>Fermer le contour</button><button id="dSmooth">Lisser mes tracés</button><button id="dExp">Exporter les tracés</button><span id="dInfo"></span></div>
+        <div class="drow"><button id="dQuit">Terminer</button><span class="hstep"><button id="dPrev" aria-label="Trou précédent">‹</button><b id="dHole"></b><button id="dNext" aria-label="Trou suivant">›</button></span><button id="dUndo">Annuler</button><button id="dClose" hidden>Fermer le contour</button><button id="dSmooth">Lisser mes tracés</button><button id="dExp">Exporter les tracés</button><span id="dInfo"></span></div>
       </div>
       <div class="off"><span id="offS">Hors ligne : parcours non téléchargé.</span><button id="offB">Télécharger</button></div>
       <div class="legend" id="legend" hidden><span>Flèches : sens de la descente. Plus longues et plus nettes quand ça penche, en ambre au-delà de 10 %.</span></div>

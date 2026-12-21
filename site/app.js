@@ -119,6 +119,7 @@ function rebuildFeat(){
   feat=f;baseBuilt=false;if(map.hasLayer(baseGrp))applyBase();
 }
 const drawAll=()=>ls.get("gp2-draw")||{};
+let hintK="",hintT=0;   // aide du mode Dessiner : dernier outil annoncé, minuterie d'effacement
 function initDraw(){
   const all=drawAll(),dev=all[C.key],r=TRACES&&TRACES.courses&&TRACES.courses[C.key];
   // la copie du dépôt remplace celle de l'appareil seulement si elle est plus récente et qu'il n'y a rien de non exporté ici
@@ -404,6 +405,7 @@ function render(){
   $("osm").hidden=!o;
   $("hint").hidden=st.mode==="draw"?false:n>=2&&st.mode!=="rep";
   $("hint").textContent=st.mode==="draw"?(st.tool==="erase"?"Touche un tracé pour l'effacer. Un contour OpenStreetMap (pointillés) est masqué : retouche-le pour le remettre.":st.tool==="move"?"Déplace et zoome la carte, puis reprends un outil.":st.tool==="ty"||st.tool==="tw"?`Touche l'emplacement du départ ${TEE[st.tool[1]].s} du trou affiché.`:st.tool==="hole"?"Trace la ligne de jeu du trou, du départ jusqu'au green.":LIN[st.tool]?(st.tool==="ob"?"Suis la ligne des piquets blancs.":`Suis la ligne des piquets ${LIN[st.tool].s}s : au-delà, c'est la zone à pénalité.`)+" C'est une ligne, pas un contour : elle ne se ferme pas. Reprends au point orange pour la prolonger.":`Fais le tour ${({green:"du green",fairway:"du fairway",bunker:"du bunker",water:"de l'eau",tee:"du départ",tree:"de l'arbre ou du massif",pr:"de la zone à pénalité rouge",py:"de la zone à pénalité jaune"})[st.tool]}${penSeen?" au stylet":""}. Tu peux lever le stylet : reprends au point orange. Le contour se ferme quand tu reviens au départ.`):st.mode==="rep"?"Touche un obstacle ou un point de repère : tu auras sa distance depuis le départ et jusqu'au green.":st.dir==="rev"?(n?"Touche l'endroit d'où tu veux jouer ce coup. Active « Arcs clubs » pour voir d'où chaque club atteint la cible.":"Touche le green, puis remonte vers le départ."):(n?"Touche ta zone de chute, puis le green. Les points se déplacent au doigt.":"Touche la carte pour poser le départ, puis tes zones de chute, puis le green.");
+  {const hh=$("hint");if(st.mode!=="draw"){hh.classList.remove("gone");hintK=""}else if(hintK!==st.tool){hintK=st.tool;hh.classList.remove("gone");clearTimeout(hintT);hintT=setTimeout(()=>hh.classList.add("gone"),7000)}}
   const w=$("shots").clientWidth||340;let html="",tot=0,totPl=0;
   for(const s of S){
     tot+=s.d;totPl+=s.pl??s.d;
@@ -434,10 +436,12 @@ function render(){
   document.querySelectorAll("#holes button").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.h===st.hole);const q=plans[st.course+"_"+b.dataset.h];b.classList.toggle("has",!!(q&&q.pts&&q.pts.length))});
   document.querySelectorAll(".mode button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===st.mode));
   $("drawbar").hidden=st.mode!=="draw";
+  document.body.classList.toggle("drawing",st.mode==="draw");$("dHole").textContent=st.hole||"";   // carte plein écran en mode Dessiner (voir la feuille de style)
   if(st.mode==="draw"){
     document.querySelectorAll("#tools button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===st.tool));
     const nb=draw?KINDS.reduce((a,k)=>a+draw[k].length,0)+draw.ob.length+Object.keys(draw.holes).length+draw.hide.length+Object.values(draw.tees).reduce((a,t)=>a+Object.keys(t).length,0):0;
     const op=!!draw&&KINDS.some(k=>draw[k].some(x=>x.open));$("dClose").hidden=!op;
+    $("dExp").classList.toggle("dirty",!!(draw&&draw.dirty));$("dExp").title=draw&&draw.dirty?"Des tracés ne sont pas encore exportés":"";
     $("dInfo").textContent=!draw?"":op?"Contour ouvert : reprends au point orange, ou touche Fermer.":nb?`${nb} tracé${nb>1?"s":""} sur ${C.name}${draw.dirty?", pas encore exporté"+(nb>1?"s":""):""}`:"Aucun tracé sur ce parcours.";
   }
   syncDrag();
@@ -778,6 +782,10 @@ $("undo").onclick=()=>{if(!plan.pts.length)return;if(st.dir==="rev")plan.pts.shi
 $("clear").onclick=()=>{const b=$("clear");if(!plan.pts.length&&!plan.reps.length)return;if(b.dataset.arm){delete b.dataset.arm;b.textContent="Tout effacer";plan.pts=[];plan.reps=[];persist()}else{b.dataset.arm=1;b.textContent="Confirmer l'effacement";setTimeout(()=>{delete b.dataset.arm;b.textContent="Tout effacer"},3000)}};
 $("osm").onclick=()=>{const o=osmHole();if(!o)return;plan.pts=o.pts.map(p=>({la:p[0],lo:p[1],c:null}));persist();frame()};
 $("note").oninput=e=>{plan.note=e.target.value;persist(false)};
+/* Barre du mode Dessiner : en plein écran l'en-tête n'est plus là, il faut donc pouvoir changer de trou et sortir depuis la carte. */
+$("dQuit").onclick=()=>{st.mode=st.dir||"fwd";savePref();render()};
+const stepHole=d=>{const bs=[...document.querySelectorAll("#holes button")],i=bs.findIndex(b=>b.dataset.h===st.hole);if(bs.length)bs[(i+d+bs.length)%bs.length].click()};
+$("dPrev").onclick=()=>stepHole(-1);$("dNext").onclick=()=>stepHole(1);
 $("holes").onclick=e=>{const b=e.target.closest("button");if(b){st.hole=b.dataset.h;openHole()}};
 $("course").onchange=e=>{st.course=e.target.value;st.hole=null;showCourse()};
 document.querySelector(".mode").onclick=e=>{const b=e.target.closest("button");if(b){st.mode=b.dataset.m;if(st.mode==="fwd"||st.mode==="rev")st.dir=st.mode;savePref();render()}};
@@ -1008,7 +1016,12 @@ $("impB").onclick=()=>$("imp").click();
 $("imp").onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{
-    const d=JSON.parse(await f.text());if(d.app!=="plan-de-parcours"||typeof d.plans!=="object")throw 0;
+    const d=JSON.parse(await f.text());
+    if(d.app==="plan-de-parcours-traces"&&d.courses&&typeof d.courses==="object"){   // fichier « Exporter les tracés » : même règle que le reste, le plus récent gagne
+      const all=drawAll();let m=0;for(const k in d.courses)if(!all[k]||(d.courses[k].updated||0)>(all[k].updated||0)){all[k]={...d.courses[k],base:(all[k]&&all[k].base)||0,dirty:true};m++}
+      ls.set("gp2-draw",all);if(C){initDraw();rebuildFeat();openHole(true)}
+      $("impS").textContent=m?`Tracés importés pour ${m} parcours.`:"Les tracés de cet appareil sont déjà plus récents : rien n'a été remplacé.";e.target.value="";return}
+    if(d.app!=="plan-de-parcours"||typeof d.plans!=="object")throw 0;
     let n=0;for(const k in d.plans){const v=d.plans[k],l=plans[k];if(!l||(v.updated||0)>(l.updated||0)){plans[k]=v;n++}}
     if(d.bag&&Array.isArray(d.bag.clubs)&&(d.bag.updated||0)>=(bag.updated||0))bag=d.bag;
     if(d.draw&&typeof d.draw==="object"){const all=drawAll();for(const k in d.draw)if(!all[k]||(d.draw[k].updated||0)>(all[k].updated||0))all[k]=d.draw[k];ls.set("gp2-draw",all);if(C){initDraw();rebuildFeat()}}
