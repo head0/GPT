@@ -26,7 +26,7 @@ Tout fonctionne **sans serveur** : le sac, les plans et les tracés restent dans
 
 Quand OpenStreetMap ne connaît pas les contours d'un parcours, on les trace soi-même, idéalement sur iPad avec un stylet :
 
-1. Mode **Dessiner**, puis un outil : Green, Fairway, Bunker, Eau, Départ, Arbres, Pénalité rouge, Pénalité jaune, Hors-limites ou Ligne du trou. Le hors-limites est une ligne (celle des piquets blancs), les zones à pénalité sont des contours fermés.
+1. Mode **Dessiner**, puis un outil : Green, Fairway, Bunker, Eau, Départ, Arbres, Zone rouge, Zone jaune, Ligne rouge, Ligne jaune, Hors-limites ou Ligne du trou. Hors-limites et lignes de pénalité suivent les piquets et ne se ferment pas ; une zone est un contour fermé, à réserver aux pénalités dont on voit tout le tour (un fossé, une mare).
 2. Faire le tour de la zone d'un seul trait. Le stylet dessine, les doigts déplacent la carte. Sans stylet, le doigt dessine et l'outil **Déplacer** rend la main à la carte.
 3. **Gomme** pour retirer un tracé, **Annuler** pour revenir en arrière.
 4. **Exporter les tracés** télécharge `traces.json`. Déposé dans le dossier `site/` du dépôt (GitHub > Add file > Upload files), il est publié avec le site et tous les appareils récupèrent les contours.

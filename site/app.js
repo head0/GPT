@@ -90,9 +90,13 @@ const KINDS=["fairway","tree","pr","py","water","bunker","green","tee"];   // pr
 const segX=(a,b,c,d)=>{const r=[b[0]-a[0],b[1]-a[1]],q=[d[0]-c[0],d[1]-c[1]],den=r[0]*q[1]-r[1]*q[0];if(Math.abs(den)<1e-9)return null;
   const t=((c[0]-a[0])*q[1]-(c[1]-a[1])*q[0])/den,w=((c[0]-a[0])*r[1]-(c[1]-a[1])*r[0])/den;return t>=0&&t<=1&&w>=0&&w<=1?t:null};
 /* Arbre isolé = arbre tracé à la main. Il se dessine PAR-DESSUS le fairway (les bois d'OpenStreetMap restent dessous). */
-const loneTree=f=>f.src==="me",treeSize=f=>dist([f.bb[0],f.bb[1]],[f.bb[2],f.bb[3]]);
-const KCOL={fairway:"#9be36f",tree:"#1f5a2c",water:"#58b0ff",bunker:"#ffe9a3",green:"#35e08a",tee:"#ffffff",hole:"#f5c400",ty:"#f2c200",tw:"#ffffff",pr:"#ff4a3d",py:"#ffd21f",ob:"#ffffff"};
-const KLAB={move:"Déplacer",green:"Green",fairway:"Fairway",bunker:"Bunker",water:"Eau",tee:"Contour départ",tree:"Arbres",hole:"Ligne du trou",erase:"Gomme",ty:"Départ jaune",tw:"Départ blanc",pr:"Pénalité rouge",py:"Pénalité jaune",ob:"Hors-limites"};
+/* Trois lignes de piquets, rangées ensemble dans draw.ob / feat.ob : blanche (hors-limites, pas de champ k), rouge (k:"r") et jaune (k:"y").
+   Pour le rouge et le jaune on trace la ligne et tout ce qui est au-delà est en zone à pénalité : inutile d'inventer le fond de la zone. */
+const LIN={ob:{k:"",s:"OB",c:"#ffffff",al:"hors-limites",n:"Hors-limites"},lr:{k:"r",s:"rouge",c:"#e5372b",al:"pénalité rouge",n:"Ligne rouge (pénalité)"},ly:{k:"y",s:"jaune",c:"#f2c200",al:"pénalité jaune",n:"Ligne jaune (pénalité)"}};
+const linOf=f=>f.k==="r"?LIN.lr:f.k==="y"?LIN.ly:LIN.ob;
+const loneTree=f=>f.src==="me",soloTree=f=>f.src==="me"&&treeSize(f)<30,treeSize=f=>dist([f.bb[0],f.bb[1]],[f.bb[2],f.bb[3]]);
+const KCOL={fairway:"#9be36f",tree:"#1f5a2c",water:"#58b0ff",bunker:"#ffe9a3",green:"#35e08a",tee:"#ffffff",hole:"#f5c400",ty:"#f2c200",tw:"#ffffff",pr:"#ff4a3d",py:"#ffd21f",ob:"#ffffff",lr:"#ff4a3d",ly:"#ffd21f"};
+const KLAB={move:"Déplacer",green:"Green",fairway:"Fairway",bunker:"Bunker",water:"Eau",tee:"Contour départ",tree:"Arbres",hole:"Ligne du trou",erase:"Gomme",ty:"Départ jaune",tw:"Départ blanc",pr:"Zone rouge",py:"Zone jaune",ob:"Hors-limites",lr:"Ligne rouge",ly:"Ligne jaune"};
 /* Départs par couleur : un point par trou et par couleur, posé d'un toucher. La ligne du trou donne le chemin ; le départ choisi en remplace le premier point. */
 const TEE={y:{n:"jaunes",s:"jaune",c:"#f2c200"},w:{n:"blancs",s:"blanc",c:"#ffffff"}};
 const bbOf=c=>{let a=90,b=180,e=-90,g=-180;for(const p of c){a=Math.min(a,p[0]);b=Math.min(b,p[1]);e=Math.max(e,p[0]);g=Math.max(g,p[1])}return[a,b,e,g]};
@@ -101,7 +105,7 @@ let osmRaw=null,TRACES=null,draw=null,undo=[];
    Si le contour est corrigé dans OpenStreetMap, la clé change et il réapparaît, ce qui est le comportement voulu. */
 const okey=(k,c)=>k+":"+c[0][0].toFixed(6)+","+c[0][1].toFixed(6)+":"+c.length;
 function rebuildFeat(){
-  const f={holes:{},hidden:[],tees:(draw&&draw.tees)||{},pins:(osmRaw&&osmRaw.pins)||[],ob:((draw&&draw.ob)||[]).map(t=>({c:t.c,bb:bbOf(t.c),src:"me",id:t.id}))};for(const k of KINDS)f[k]=[];
+  const f={holes:{},hidden:[],tees:(draw&&draw.tees)||{},pins:(osmRaw&&osmRaw.pins)||[],ob:((draw&&draw.ob)||[]).map(t=>({c:t.c,k:t.k,bb:bbOf(t.c),src:"me",id:t.id}))};for(const k of KINDS)f[k]=[];
   const hid=new Set((draw&&draw.hide)||[]);
   if(osmRaw){for(const k of KINDS)for(const c of osmRaw[k]||[]){const key=okey(k,c);if(hid.has(key))f.hidden.push({k,c,key});else f[k].push({c,bb:bbOf(c),src:"osm",key})}for(const h in osmRaw.holes||{})f.holes[h]={...osmRaw.holes[h]}}
   if(draw){for(const k of KINDS)for(const t of draw[k]||[])if(!t.open)f[k].push({c:t.c,bb:bbOf(t.c),src:"me",id:t.id});for(const h in draw.holes||{})f.holes[h]={...(f.holes[h]||{}),pts:draw.holes[h].pts,src:"me"}}
@@ -134,7 +138,7 @@ function lineScan(s){
   for(const f of feat.ob){   // hors-limites : la ligne de jeu coupe-t-elle la ligne blanche ?
     if(f.bb[0]>lb[2]||f.bb[2]<lb[0]||f.bb[1]>lb[3]||f.bb[3]<lb[1])continue;
     const q=f.c.map(p=>local(s.a,p)),e=[ux*ext,uy*ext];let m=null;for(let i=1;i<q.length;i++){const t=segX([0,0],e,q[i-1],q[i]);if(t!=null&&(m==null||t<m))m=t}
-    if(m!=null)res.push({kind:"ob",from:Math.round(m*ext),to:Math.round(m*ext)});
+    if(m!=null)res.push({kind:"ob",nm:linOf(f).n,from:Math.round(m*ext),to:Math.round(m*ext)});
   }
   for(const kind of["water","pr","py","bunker","green"])for(const f of feat[kind]){
     if(f.bb[0]>lb[2]||f.bb[2]<lb[0]||f.bb[1]>lb[3]||f.bb[3]<lb[1])continue;
@@ -153,8 +157,8 @@ function dispHaz(s,poly){
     for(const kind of["water","bunker","pr","py"])for(const f of feat[kind])if(inBB(p,f.bb,0)&&pip(p,f.c))hit.add(KN[kind]+" "+side);
     /* Hors-limites : une ligne ne dit pas de quel côté on est dehors. On part du principe que le coup est joué depuis l'intérieur :
        un point de la dispersion est dehors si le trajet qui y mène depuis le point de frappe coupe la ligne blanche un nombre impair de fois. */
-    const w=local(s.a,p);let nx=0;for(const f of feat.ob){const q=f.c.map(z=>local(s.a,z));for(let i=1;i<q.length;i++)if(segX([0,0],w,q[i-1],q[i])!=null)nx++}
-    if(nx%2)hit.add("hors-limites "+side);
+    const w=local(s.a,p),nx={};for(const f of feat.ob){const q=f.c.map(z=>local(s.a,z)),a=linOf(f).al;for(let i=1;i<q.length;i++)if(segX([0,0],w,q[i-1],q[i])!=null)nx[a]=(nx[a]||0)+1}
+    for(const a in nx)if(nx[a]%2)hit.add(a+" "+side);
   }
   return[...hit];
 }
@@ -185,10 +189,10 @@ function applyBase(force){
     if(!baseBuilt){
       baseGrp.clearLayers();baseBuilt=true;
       L.rectangle([[C.bounds.s,C.bounds.w],[C.bounds.n,C.bounds.e]],{renderer:baseCv,stroke:false,fillColor:"#dfe9c8",fillOpacity:1,interactive:false}).addTo(baseGrp);
-      if(feat){for(const k of KINDS)for(const f of feat[k])L.polygon(f.c,{renderer:baseCv,interactive:false,smoothFactor:.5,...(k==="tree"&&loneTree(f)?TREE1:BSTY[k])}).addTo(baseGrp);
+      if(feat){for(const k of KINDS)for(const f of feat[k])L.polygon(f.c,{renderer:baseCv,interactive:false,smoothFactor:.5,...(k==="tree"&&soloTree(f)?TREE1:BSTY[k])}).addTo(baseGrp);
         // le liseré des zones à pénalité repasse au-dessus de l'eau, puis les hors-limites : trait blanc cerné de sombre
         for(const k of["pr","py"])for(const f of feat[k])L.polygon(f.c,{renderer:baseCv,interactive:false,fill:false,color:BSTY[k].color,weight:1.6}).addTo(baseGrp);
-        for(const f of feat.ob){L.polyline(f.c,{renderer:baseCv,interactive:false,color:"#1f2b22",weight:5}).addTo(baseGrp);L.polyline(f.c,{renderer:baseCv,interactive:false,color:"#fff",weight:2.5,dashArray:"9 6"}).addTo(baseGrp)}}
+        for(const f of feat.ob){const l=linOf(f);L.polyline(f.c,{renderer:baseCv,interactive:false,color:"#1f2b22",weight:5}).addTo(baseGrp);L.polyline(f.c,{renderer:baseCv,interactive:false,color:l.c,weight:2.5,dashArray:l.k?null:"9 6"}).addTo(baseGrp)}}
     }
     if(!map.hasLayer(baseGrp))baseGrp.addTo(map);
   }else if(map.hasLayer(baseGrp))baseGrp.remove();
@@ -302,8 +306,8 @@ function drawMap(S){
       L.circleMarker(x.c[0],{radius:6,color:"#fff",weight:2,fillColor:KCOL[k],fillOpacity:1,interactive:false}).addTo(grp);L.circleMarker(x.c[x.c.length-1],{radius:9,color:"#fff",weight:2,fillColor:"#ff7a1a",fillOpacity:1,interactive:false}).addTo(grp)}
     for(const x of draw.ob){   // hors-limites : trait blanc cerné de sombre, point orange au bout où l'on peut reprendre
       L.polyline(x.c,{color:"#1f2b22",weight:7,interactive:false}).addTo(grp);
-      L.polyline(x.c,{color:"#fff",weight:3.5,dashArray:"10 7"}).addTo(grp).on("click",ev=>{L.DomEvent.stop(ev);if(st.tool==="erase"){undo.push({op:"del",k:"ob",t:x});draw.ob=draw.ob.filter(q=>q!==x);saveDraw()}});
-      if(st.tool==="ob")L.circleMarker(x.c[x.c.length-1],{radius:7,color:"#fff",weight:2,fillColor:"#ff7a1a",fillOpacity:1,interactive:false}).addTo(grp)}
+      L.polyline(x.c,{color:linOf(x).c,weight:3.5,dashArray:x.k?null:"10 7"}).addTo(grp).on("click",ev=>{L.DomEvent.stop(ev);if(st.tool==="erase"){undo.push({op:"del",k:"ob",t:x});draw.ob=draw.ob.filter(q=>q!==x);saveDraw()}});
+      if(LIN[st.tool]&&LIN[st.tool].k===(x.k||""))L.circleMarker(x.c[x.c.length-1],{radius:7,color:"#fff",weight:2,fillColor:"#ff7a1a",fillOpacity:1,interactive:false}).addTo(grp)}
     for(const hh in draw.tees)for(const k in draw.tees[hh]){const p=draw.tees[hh][k];if(!TEE[k])continue;
       L.circleMarker(p,{radius:hh===st.hole?8:5,color:"#10201a",weight:2,fillColor:TEE[k].c,fillOpacity:1}).addTo(grp).on("click",ev=>{L.DomEvent.stop(ev);if(st.tool==="erase"){undo.push({op:"tee",h:hh,k,prev:p});delete draw.tees[hh][k];saveDraw()}})}
     // contours OpenStreetMap masqués : gardés en gris pour pouvoir les remettre d'un coup de gomme
@@ -377,7 +381,7 @@ function clubLine(s){
 function scanTxt(s){
   const out=[],cy=s.club?cyOf(s.club)*adjF():null,[dx,dy]=local(s.a,s.b),za=elev(...s.a);
   for(const v of lineScan(s)){
-    if(v.kind==="ob"){if(v.from<=s.d+12)out.push(`<span class="warn">Hors-limites sur la ligne à ${v.from} m</span>`)}
+    if(v.kind==="ob"){if(v.from<=s.d+12)out.push(`<span class="warn">${v.nm} sur la ligne à ${v.from} m</span>`)}
     else if(v.kind==="green"){if(v.to>=s.d-35)out.push(`Green : entrée à <b>${v.from} m</b>, fond à <b>${Math.min(v.to,Math.round(s.d+35))} m</b>`)}
     else if(v.from<=s.d+12){
       const nom={water:"Eau",bunker:"Bunker",pr:"Pénalité rouge",py:"Pénalité jaune"}[v.kind];
@@ -399,7 +403,7 @@ function render(){
   $("hPar").textContent=o&&o.par?"Par "+o.par:"";
   $("osm").hidden=!o;
   $("hint").hidden=st.mode==="draw"?false:n>=2&&st.mode!=="rep";
-  $("hint").textContent=st.mode==="draw"?(st.tool==="erase"?"Touche un tracé pour l'effacer. Un contour OpenStreetMap (pointillés) est masqué : retouche-le pour le remettre.":st.tool==="move"?"Déplace et zoome la carte, puis reprends un outil.":st.tool==="ty"||st.tool==="tw"?`Touche l'emplacement du départ ${TEE[st.tool[1]].s} du trou affiché.`:st.tool==="hole"?"Trace la ligne de jeu du trou, du départ jusqu'au green.":st.tool==="ob"?"Suis la ligne des piquets blancs. C'est une ligne, pas un contour : elle ne se ferme pas. Reprends au point orange pour la prolonger.":`Fais le tour ${({green:"du green",fairway:"du fairway",bunker:"du bunker",water:"de l'eau",tee:"du départ",tree:"de l'arbre ou du massif",pr:"de la zone à pénalité rouge",py:"de la zone à pénalité jaune"})[st.tool]}${penSeen?" au stylet":""}. Tu peux lever le stylet : reprends au point orange. Le contour se ferme quand tu reviens au départ.`):st.mode==="rep"?"Touche un obstacle ou un point de repère : tu auras sa distance depuis le départ et jusqu'au green.":st.dir==="rev"?(n?"Touche l'endroit d'où tu veux jouer ce coup. Active « Arcs clubs » pour voir d'où chaque club atteint la cible.":"Touche le green, puis remonte vers le départ."):(n?"Touche ta zone de chute, puis le green. Les points se déplacent au doigt.":"Touche la carte pour poser le départ, puis tes zones de chute, puis le green.");
+  $("hint").textContent=st.mode==="draw"?(st.tool==="erase"?"Touche un tracé pour l'effacer. Un contour OpenStreetMap (pointillés) est masqué : retouche-le pour le remettre.":st.tool==="move"?"Déplace et zoome la carte, puis reprends un outil.":st.tool==="ty"||st.tool==="tw"?`Touche l'emplacement du départ ${TEE[st.tool[1]].s} du trou affiché.`:st.tool==="hole"?"Trace la ligne de jeu du trou, du départ jusqu'au green.":LIN[st.tool]?(st.tool==="ob"?"Suis la ligne des piquets blancs.":`Suis la ligne des piquets ${LIN[st.tool].s}s : au-delà, c'est la zone à pénalité.`)+" C'est une ligne, pas un contour : elle ne se ferme pas. Reprends au point orange pour la prolonger.":`Fais le tour ${({green:"du green",fairway:"du fairway",bunker:"du bunker",water:"de l'eau",tee:"du départ",tree:"de l'arbre ou du massif",pr:"de la zone à pénalité rouge",py:"de la zone à pénalité jaune"})[st.tool]}${penSeen?" au stylet":""}. Tu peux lever le stylet : reprends au point orange. Le contour se ferme quand tu reviens au départ.`):st.mode==="rep"?"Touche un obstacle ou un point de repère : tu auras sa distance depuis le départ et jusqu'au green.":st.dir==="rev"?(n?"Touche l'endroit d'où tu veux jouer ce coup. Active « Arcs clubs » pour voir d'où chaque club atteint la cible.":"Touche le green, puis remonte vers le départ."):(n?"Touche ta zone de chute, puis le green. Les points se déplacent au doigt.":"Touche la carte pour poser le départ, puis tes zones de chute, puis le green.");
   const w=$("shots").clientWidth||340;let html="",tot=0,totPl=0;
   for(const s of S){
     tot+=s.d;totPl+=s.pl??s.d;
@@ -508,21 +512,35 @@ function a6Page(h,photo){
   // côté d'un point par rapport à la ligne du trou : écart, signe (+ = à droite du joueur) et distance le long de la ligne
   const sLine=p=>{let m=1e9,sg=1,al=0,acc=0;for(let i=0;i<seg.length;i++){const a=LINE[i],b=LINE[i+1],ex=b[0]-a[0],ey=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*ex+(p[1]-a[1])*ey)/(seg[i]*seg[i]||1))),d=Math.hypot(p[0]-a[0]-ex*t,p[1]-a[1]-ey*t);
     if(d<m){m=d;sg=ex*(p[1]-a[1])-ey*(p[0]-a[0])>=0?1:-1;al=acc+seg[i]*t}acc+=seg[i]}return{d:m,sg,al}};
-  const zones=feat.pr.concat(feat.py),haz=[];
-  for(const[kind,L]of[["bunker",feat.bunker],["eau",feat.water],["pén. rouge",feat.pr],["pén. jaune",feat.py]])for(const f of L){
+  const zones=feat.pr.concat(feat.py),haz=[],lat=[],rad=p=>Math.hypot(p[0],p[1]);
+  for(const[kind,L]of[["bunker",feat.bunker],["eau",feat.water]])for(const f of L){
     if(kind==="eau"&&zones.some(z=>pip(cen(f.c),z.c)))continue;   // une eau prise dans une zone à pénalité : c'est la zone qui porte les distances
-    const ex=f.c.map(fr).filter(p=>dLine(p)<42);if(!ex.length)continue;const dd=ex.map(p=>Math.hypot(p[0],p[1])),d0=Math.min(...dd),d1=Math.max(...dd),zn=kind[0]==="p";
-    // une zone à pénalité longe souvent tout le trou : on la garde même si elle démarre au départ ou dépasse le green
-    if(zn?d1>60&&d0<LS-20:d0>70&&d1<LS-35)haz.push({kind,d0,d1,from0:zn&&d0<=40,toG:zn&&d1>=LS-20,a:ex.reduce((s,p)=>s+p[0],0)/ex.length,c:ex.reduce((s,p)=>s+p[1],0)/ex.length,cmin:Math.min(...ex.map(p=>p[1])),cmax:Math.max(...ex.map(p=>p[1]))})}
+    const ex=f.c.map(fr).filter(p=>dLine(p)<42);if(!ex.length)continue;const dd=ex.map(rad),d0=Math.min(...dd),d1=Math.max(...dd);
+    if(d0>70&&d1<LS-35)haz.push({kind,d0,d1,a:ex.reduce((s,p)=>s+p[0],0)/ex.length,c:ex.reduce((s,p)=>s+p[1],0)/ex.length,cmin:Math.min(...ex.map(p=>p[1])),cmax:Math.max(...ex.map(p=>p[1]))})}
+  /* Zones à pénalité et lignes de piquets. Deux lectures, parce qu'elles n'appellent pas la même décision :
+     - ce que la ligne du trou FRANCHIT (un fossé en travers) : distances d'entrée et de sortie, comme un obstacle ;
+     - ce qui LONGE le trou (un bois, une clôture) : de quel côté, sur quelle étendue, et à combien de la ligne au plus près. */
+  const dens=(q,closed)=>{const o=[];for(let j=closed?0:1;j<q.length;j++){const a=q[(j+q.length-1)%q.length],b=q[j],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/4));for(let i=0;i<n;i++)o.push([a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n])}if(!closed)o.push(q[q.length-1]);return o};
+  const cuts=(q,closed)=>{const o=[];for(let i=0;i<seg.length;i++)for(let j=closed?0:1;j<q.length;j++){const a=q[(j+q.length-1)%q.length],b=q[j],t=segX(LINE[i],LINE[i+1],a,b);
+      if(t!=null)o.push([LINE[i][0]+(LINE[i+1][0]-LINE[i][0])*t,LINE[i][1]+(LINE[i+1][1]-LINE[i][1])*t])}return o.sort((u,v)=>rad(u)-rad(v))};
+  // ce qui longe : un côté à la fois (une zone qui traverse le trou longe la gauche avant, la droite après)
+  const along=(pts,nom)=>{const all=pts.map(p=>({r:sLine(p),d:rad(p)})).filter(e=>e.r.d<42&&e.d>60&&e.d<LS+15);
+    for(const sg of[-1,1]){const ex=all.filter(e=>e.r.sg===sg);if(ex.length<2)continue;
+      const d0=Math.min(...ex.map(e=>e.d)),d1=Math.max(...ex.map(e=>e.d));if(d1-d0<40)continue;lat.push({nom,sg,e:Math.min(...ex.map(e=>e.r.d)),d0,d1,toG:d1>=LS-20})}};
+  const okCut=x=>rad(x)>40&&rad(x)<LS-10;
+  for(const[nom,L]of[["rouge",feat.pr],["jaune",feat.py]])for(const f of L){const q=f.c.map(fr),cu=cuts(q,1);let rest=dens(q,1);
+    // la ligne du trou entre dans la zone puis en sort : les coupures vont par deux
+    for(let i=0;i+1<cu.length;i+=2){const d0=rad(cu[i]),d1=rad(cu[i+1]),m=[(cu[i][0]+cu[i+1][0])/2,(cu[i][1]+cu[i+1][1])/2];if(!okCut(cu[i]))continue;
+      haz.push({kind:nom+" à franchir",d0,d1,a:m[0],c:m[1],cmin:m[1]-5,cmax:m[1]+5});rest=rest.filter(p=>Math.abs(rad(p)-(d0+d1)/2)>25+(d1-d0)/2)}
+    along(rest,nom)}
+  for(const f of feat.ob){const nom=linOf(f).s,cu=cuts(f.c.map(fr),0).filter(okCut);let q=dens(f.c.map(fr),0);
+    for(const x of cu){haz.push({kind:nom+" à franchir",one:1,d0:rad(x),d1:rad(x),a:x[0],c:x[1],cmin:x[1]-5,cmax:x[1]+5});q=q.filter(p=>Math.abs(rad(p)-rad(x))>25)}
+    along(q,nom)}
+  lat.sort((a,b)=>(a.nom==="OB"?0:1)-(b.nom==="OB"?0:1)||a.d0-b.d0);
   // arbres isolés (tracés à la main, moins de 30 m) : une seule distance, celle du tronc, et le côté
   const trees=feat.tree.filter(loneTree).map(t=>({t,p:fr(cen(t.c))}));
-  for(const{t,p}of trees){const q=sLine(p),d=Math.hypot(p[0],p[1]);if(treeSize(t)<30&&q.d<42&&d>70&&d<LS-20)haz.push({kind:"arbre "+(q.d<6?"axe":q.sg>0?"droite":"gauche"),one:1,d0:d,d1:d,a:p[0],c:p[1],cmin:p[1]-3,cmax:p[1]+3})}
-  haz.sort((a,b)=>a.d0-b.d0);const hzT=z=>z.one?Math.round(z.d0):z.from0&&z.toG?"tout le long":z.from0?"→"+Math.round(z.d1):z.toG?Math.round(z.d0)+"→":Math.round(z.d0)+"·"+Math.round(z.d1);
-  // hors-limites : au plus près de la ligne du trou, de quel côté, et à quelle distance du départ
-  const obs=[];for(const f of feat.ob){const q=f.c.map(fr);let best=null;for(let i=1;i<q.length;i++){const n=Math.max(1,Math.ceil(Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1])/3));
-      for(let j=0;j<=n;j++){const p=[q[i-1][0]+(q[i][0]-q[i-1][0])*j/n,q[i-1][1]+(q[i][1]-q[i-1][1])*j/n],r=sLine(p);if(r.al>20&&r.d<90&&(!best||r.d<best.d))best=r}}
-    if(best)obs.push(best)}
-  obs.sort((a,b)=>a.d-b.d);
+  for(const{t,p}of trees){const q=sLine(p),d=rad(p);if(treeSize(t)<30&&q.d<42&&d>70&&d<LS-20)haz.push({kind:"arbre "+(q.d<6?"axe":q.sg>0?"droite":"gauche"),one:1,d0:d,d1:d,a:p[0],c:p[1],cmin:p[1]-3,cmax:p[1]+3})}
+  haz.sort((a,b)=>a.d0-b.d0);const hzT=z=>z.one?Math.round(z.d0):Math.round(z.d0)+"·"+Math.round(z.d1);
   // ----- mise en page (millimètres)
   const PW=105,PH=148,MX=5,MY=18,MW=52,MH=123.5,PX=58.6,PWD=9,CX=70,CW=30,IK="#1f2b22",RU="#b4411a",GR="#5b655d",f=n=>n.toFixed(2),mn=n=>Math.abs(n)<.5?"0":(n>0?"+":"−")+Math.abs(n).toFixed(0);
   let MB=14,MF=27;const k=Math.min(.62,MH/(LS+MB+MF)),pad=(MH/k-(LS+MB+MF))/2;MB+=pad;MF+=pad;
@@ -546,12 +564,13 @@ function a6Page(h,photo){
     const ct=contours(Z,nc,na,1,(i,j)=>[X(cLo+i*st_)*10,Y(aLo+j*st_)*10]);S.push(`<g transform="scale(.1)" fill="none" stroke="#5a3d1e"><path d="${ct.n}" stroke-opacity=".42" stroke-width=".9"/><path d="${ct.i}" stroke-opacity=".75" stroke-width="2"/></g>`)}
   S.push(shp(feat.tee,`fill="#9cc48a" fill-opacity="${photo?.5:1}" stroke="#4d7f45" stroke-width=".15"`)+shp(feat.bunker,`fill="#f6ecc9" stroke="#8d7a3f" stroke-width=".15"`)+shp(feat.green,`fill="#8fd08a" stroke="#2f7a3c" stroke-width=".22"`));
   // arbres isolés : par-dessus le fairway, jamais plus petits qu'un point lisible (1 mm de rayon)
-  for(const{t,p}of trees){if(!near(t.c))continue;const q=mp(t.c.map(fr)),cx=X(p[1]),cy=Y(p[0]),r=q.reduce((s,z)=>s+Math.hypot(z[0]-cx,z[1]-cy),0)/q.length,at=`fill="#3f7d3a" fill-opacity=".92" stroke="#173d1b" stroke-width=".22"`;
+  for(const{t,p}of trees){if(!near(t.c))continue;const q=mp(t.c.map(fr)),cx=X(p[1]),cy=Y(p[0]),r=q.reduce((s,z)=>s+Math.hypot(z[0]-cx,z[1]-cy),0)/q.length,
+      at=treeSize(t)<30?`fill="#3f7d3a" fill-opacity=".92" stroke="#173d1b" stroke-width=".22"`:`fill="#5f9a55" fill-opacity="${photo?.34:.8}" stroke="#2c5e2a" stroke-width=".22"`;   // un massif tracé à la main reste léger : il ne doit pas boucher la photo
     S.push(r<1?`<circle cx="${f(cx)}" cy="${f(cy)}" r="1" ${at}/>`:`<path d="${pth(q,1)}" ${at}/>`)}
-  // hors-limites : trait blanc cerné de sombre, comme la ligne de piquets
-  for(const o_ of feat.ob){if(!near(o_.c))continue;const q=mp(o_.c.map(fr)),d=pth(q),mid=q.filter(z=>z[0]>MX+4&&z[0]<MX+MW-4&&z[1]>MY+4&&z[1]<MY+MH-4);
-    S.push(`<path d="${d}" fill="none" stroke="${IK}" stroke-width=".8" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width=".42" stroke-dasharray="1.5 1"/>`);
-    if(mid.length)S.push(`<text x="${f(mid[mid.length>>1][0])}" y="${f(mid[mid.length>>1][1]+.7)}" font-size="1.9" font-weight="700" fill="${IK}" text-anchor="middle" ${HALO}>OB</text>`)}
+  // lignes de piquets : blanche en tirets cernés de sombre (hors-limites), rouge ou jaune en trait plein
+  for(const o_ of feat.ob){if(!near(o_.c))continue;const ln=linOf(o_),q=mp(o_.c.map(fr)),d=pth(q),mid=q.filter(z=>z[0]>MX+4&&z[0]<MX+MW-4&&z[1]>MY+4&&z[1]<MY+MH-4);
+    S.push(`<path d="${d}" fill="none" stroke="${IK}" stroke-width=".8" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${ln.k==="r"?"#e5372b":ln.c}" stroke-width=".42"${ln.k?"":' stroke-dasharray="1.5 1"'}/>`);
+    if(mid.length&&!ln.k)S.push(`<text x="${f(mid[mid.length>>1][0])}" y="${f(mid[mid.length>>1][1]+.7)}" font-size="1.9" font-weight="700" fill="${IK}" text-anchor="middle" ${HALO}>OB</text>`)}
   if(!gp)S.push(`<circle cx="${f(X(0))}" cy="${f(Y(LS))}" r="${f(11*k)}" fill="#8fd08a" fill-opacity=".35" stroke="#2f7a3c" stroke-width=".22" stroke-dasharray=".8 .6"/>`);
   const lab=(x,y,t,col,an,sz,w)=>`<text x="${f(x)}" y="${f(y)}" font-size="${sz||2.1}" font-weight="${w||600}" fill="${col||IK}" text-anchor="${an||"start"}" ${HALO}>${t}</text>`;
   for(let r=50;r<LS-5;r+=50){const q=[];for(let t=-180;t<=0;t+=2)q.push([LS+r*Math.sin(t*RAD),r*Math.cos(t*RAD)]);S.push(`<path d="${pth(mp(q))}" fill="none" stroke="${IK}" stroke-opacity=".55" stroke-width=".14"/>`);
@@ -607,10 +626,10 @@ function a6Page(h,photo){
   if(crest)rep.push(["crête","à "+Math.round(SS[iC])+" m",600]);
   if(sG&&sG>30)rep.push(["green en vue","dès "+Math.round(sG)+" m",600]);
   for(const r of steep.slice(0,2))rep.push([sl[r[0]]<0?"forte descente":"forte montée",Math.round(SS[r[0]])+" → "+Math.round(SS[r[1]])+" m",600]);
-  for(const b of obs.slice(0,2))rep.push(["OB à "+(b.sg>0?"droite":"gauche"),"à "+Math.round(b.d)+" m, vers "+Math.round(b.al/10)*10,700]);
-  for(const z of haz.slice(0,5))rep.push([z.kind,z.one?Math.round(z.d0)+" m":z.from0||z.toG?hzT(z)+(z.from0&&z.toG?"":" m"):Math.round(z.d0)+" · "+Math.round(z.d1)+" m",600]);
+  for(const b of lat.slice(0,4))rep.push([b.nom+" à "+(b.sg>0?"droite":"gauche"),Math.round(b.d0)+"→"+(b.toG?"green":Math.round(b.d1))+" · "+Math.round(b.e)+" m",700]);
+  for(const z of haz.slice(0,5))rep.push([z.kind,z.one?Math.round(z.d0)+" m":Math.round(z.d0)+" · "+Math.round(z.d1)+" m",600]);
   y+=4.6;S.push(Hd("REPÈRES",y));y+=1.3;for(const r of rep.slice(0,12)){y+=2.9;S.push(T2(CX,y,r[0],2.05,r[2]>600?500:400)+T2(CX+CW,y,r[1],2.05,r[2],IK,"end"))}
-  y+=2.4;S.push(T2(CX,y,obs.length?"depuis le départ · OB : écart à la ligne du trou":"distances depuis le départ",1.6,400,GR));
+  y+=2.4;S.push(T2(CX,y,lat.length?"étendue · écart à la ligne du trou":"distances depuis le départ",1.6,400,GR));
   y+=5;S.push(Hd("NOTES",y));for(let yy=y+5.2;yy<MY+MH+.1;yy+=5.2)S.push(`<path d="M${CX},${f(yy)}h${CW}" stroke="${IK}" stroke-opacity=".3" stroke-width=".12"/>`);
   // ----- en-tête et pied
   const g=C.groups.find(g=>g.ids.includes(h)),num=h.replace(/^\D+/,"")||h,par=o.par?`Par ${o.par} · `:"";
@@ -645,11 +664,11 @@ function sceneSvg(F,x0,x1,y0,y1,W,cell,iv,extra,label){
     label.iv=step;
   }
   return{k,H,X,Y,svg:`<svg class="hsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label.t)}"><rect width="${W}" height="${H}" fill="#dfe9c8"/>`
-    +lay("tree",'fill="#7fa56a" opacity=".85"')+lay("fairway",'fill="#b7d98f"')+lay("tree",'fill="#4f8a45" stroke="#2c5e2a" stroke-width="1"',loneTree)+lay("water",'fill="#a9d3ee" stroke="#5c9cc8" stroke-width="1"')
+    +lay("tree",'fill="#7fa56a" opacity=".85"')+lay("fairway",'fill="#b7d98f"')+lay("tree",'fill="#4f8a45" stroke="#2c5e2a" stroke-width="1"',soloTree)+lay("water",'fill="#a9d3ee" stroke="#5c9cc8" stroke-width="1"')
     +lay("pr",'fill="#e5372b" fill-opacity=".14" stroke="#d12a1f" stroke-width="1.6"')+lay("py",'fill="#f2c200" fill-opacity=".18" stroke="#c99a00" stroke-width="1.6"')
     +lay("bunker",'fill="#f5e9c4" stroke="#b9a468" stroke-width="1"')+lay("green",'fill="#8fd08a" stroke="#3f8f4a" stroke-width="1.2"')+lay("tee",'fill="#6fa862" stroke="#3f7a3a" stroke-width="1"')
     +ctr+(feat?feat.ob.map(f=>{const q=f.c.map(F.R);if(!near(q))return"";const d="M"+q.map(p=>X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join("L");
-      return`<path d="${d}" fill="none" stroke="#1f2b22" stroke-width="3.4" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1.8" stroke-dasharray="7 5"/>`}).join(""):"")+extra(X,Y,k,H)+`</svg>`};
+      return`<path d="${d}" fill="none" stroke="#1f2b22" stroke-width="3.4" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${linOf(f).c}" stroke-width="1.8"${f.k?"":' stroke-dasharray="7 5"'}/>`}).join(""):"")+extra(X,Y,k,H)+`</svg>`};
 }
 function holeSvg(h){
   const hl=holeLine(h);if(!hl)return"";
@@ -844,7 +863,7 @@ function smoothC(c,win){
   for(let pass=0;pass<2;pass++)Q=Q.map((_,i)=>{let x=0,y=0;for(let k=-w;k<=w;k++){const q=Q[(i+k+n)%n];x+=q[0];y+=q[1]}return[x/(2*w+1),y/(2*w+1)]});
   return L.LineUtil.simplify(Q.map(q=>({x:q[0],y:q[1]})),.25).map(q=>{const r=offs(o,q.x,q.y);return[+r[0].toFixed(6),+r[1].toFixed(6)]});
 }
-$("tools").innerHTML=["move","hole","ty","tw","green","fairway","bunker","water","tree","pr","py","ob","tee","erase"].map(t=>`<button data-t="${t}">${t in KCOL?`<i style="background:${KCOL[t]}"></i>`:""}${KLAB[t]}</button>`).join("");
+$("tools").innerHTML=["move","hole","ty","tw","green","fairway","bunker","water","tree","pr","py","lr","ly","ob","tee","erase"].map(t=>`<button data-t="${t}">${t in KCOL?`<i style="background:${KCOL[t]}"></i>`:""}${KLAB[t]}</button>`).join("");
 $("tools").onclick=e=>{const b=e.target.closest("button");if(b){st.tool=b.dataset.t;savePref();render()}};
 const isShape=()=>st.mode==="draw"&&st.tool!=="move"&&st.tool!=="erase";
 function syncDrag(){if(stroke)return;if(isShape()&&!penSeen)map.dragging.disable();else map.dragging.enable()}
@@ -874,12 +893,12 @@ function endStroke(e){
   if(t.tool==="hole"){
     const pts=L.LineUtil.simplify(t.px,16).map(toLL);if(pts.length<2)return;
     undo.push({op:"hole",h:st.hole,prev:draw.holes[st.hole]||null});draw.holes[st.hole]={pts};
-  }else if(t.tool==="ob"){
+  }else if(LIN[t.tool]){const kk=LIN[t.tool].k;
     /* Hors-limites : une ligne qui reste une ligne. Un trait commencé près du bout d'une ligne existante la prolonge, sinon il en ouvre une autre. */
     const c=L.LineUtil.simplify(t.px,3).map(toLL);if(c.length<2)return;
-    const it=draw.ob.find(x=>{const e=map.latLngToContainerPoint(x.c[x.c.length-1]);return Math.hypot(e.x-t.px[0].x,e.y-t.px[0].y)<60});
+    const it=draw.ob.find(x=>{if((x.k||"")!==kk)return false;const e=map.latLngToContainerPoint(x.c[x.c.length-1]);return Math.hypot(e.x-t.px[0].x,e.y-t.px[0].y)<60});
     if(it){undo.push({op:"obx",id:it.id,prev:it.c.slice()});it.c=it.c.concat(c)}
-    else{const id="t"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);draw.ob.push({id,c});undo.push({op:"add",k:"ob",id})}
+    else{const id="t"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);draw.ob.push(kk?{id,c,k:kk}:{id,c});undo.push({op:"add",k:"ob",id})}
   }else{
     /* Un contour reste OUVERT tant que le trait n'est pas revenu à son point de départ : lever le stylet ne ferme plus rien.
        On reprend au point orange (fin du contour) ; un trait commencé ailleurs ferme le contour en cours et en ouvre un autre. */
